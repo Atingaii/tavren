@@ -4,7 +4,16 @@
  */
 import { Buffer } from "node:buffer";
 import { COMPOSIO_NO_MANAGED_LOGIN } from "@eta/client-contracts";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { EncryptedCredentialTable } from "../src/credentials/table";
 import { applyMigrations, loadMigrations, openDatabase } from "../src/db";
 import { authOf, Composio, COMPOSIO_URL } from "../src/plugins/composio";
@@ -45,11 +54,9 @@ let handler: (
 ) => Response | Promise<Response>;
 let server: ReturnType<typeof Bun.serve>;
 
-beforeEach(() => {
-  githubProxy.prefix = "";
-  requests = [];
-  handler = () => new Response("{}", { status: 404 });
+beforeAll(() => {
   server = Bun.serve({
+    hostname: "127.0.0.1",
     port: 0,
     fetch: async (request) => {
       const url = new URL(request.url);
@@ -64,9 +71,16 @@ beforeEach(() => {
     },
   });
 });
-afterEach(async () => {
-  await server.stop(true);
+beforeEach(() => {
+  githubProxy.prefix = "";
+  requests = [];
+  handler = () => new Response("{}", { status: 404 });
+});
+afterEach(() => {
   vi.restoreAllMocks();
+});
+afterAll(async () => {
+  await server.stop(true);
 });
 
 const json = (value: unknown, status = 200) =>

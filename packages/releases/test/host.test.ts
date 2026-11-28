@@ -214,11 +214,19 @@ describe("a download", () => {
 
 describe("a failure", () => {
   it("says nothing answered", async () => {
-    const server = Bun.serve({ port: 0, fetch: () => new Response("") });
-    const upstream = `http://127.0.0.1:${String(server.port)}/repo`;
-    await server.stop(true);
-    const error = await caught(hostForDesktop(releasesOf(upstream), "0.1.0"));
-    expect(error.kind).toBe("offline");
+    // Keep the port reserved so another local host cannot answer this request.
+    const listener = Bun.listen({
+      hostname: "127.0.0.1",
+      port: 0,
+      socket: { data: (socket) => socket.terminate() },
+    });
+    try {
+      const upstream = `http://127.0.0.1:${listener.port}/repo`;
+      const error = await caught(hostForDesktop(releasesOf(upstream), "0.1.0"));
+      expect(error.kind).toBe("offline");
+    } finally {
+      listener.stop(true);
+    }
   });
 
   it("says there was no token to ask a private repository with", async () => {

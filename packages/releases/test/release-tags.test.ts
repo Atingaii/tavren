@@ -2,7 +2,7 @@
  * The desktop app is released from the same repository under `desktop-v*` tags. A host takes only
  * `v*` ones, whatever GitHub calls the latest release.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { isHostTag, newestHost, nextPage, Releases } from "../src/releases";
 
 interface Listed {
@@ -27,6 +27,7 @@ function fakeApi(releases: Listed[], latest?: string, paged = true) {
   const asked: string[] = [];
   const answer = (release: Listed) => Response.json({ ...release, assets: [] });
   const server = Bun.serve({
+    hostname: "127.0.0.1",
     port: 0,
     fetch(request): Response {
       const { pathname, search } = new URL(request.url);
@@ -63,6 +64,12 @@ function fakeApi(releases: Listed[], latest?: string, paged = true) {
     releases: new Releases({
       upstream: `http://127.0.0.1:${server.port}/repo`,
       token: () => Promise.resolve({}),
+      // Each case creates a different server. Avoid reusing sockets from a closed fixture.
+      fetch: vi
+        .fn<typeof fetch>()
+        .mockImplementation((input, init) =>
+          fetch(input, { ...init, keepalive: false }),
+        ),
     }),
   };
 }
