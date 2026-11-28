@@ -1,11 +1,11 @@
 import { expect, open, test } from "nsh/test";
 import { palette } from "../src/components/theme";
-import { sizes } from "../src/components/tokens";
+import { control, sizes } from "../src/components/tokens";
 
 const fixture = "./fixtures/obsidian-workbench.tsx";
 
 for (const scheme of ["dark", "light"] as const) {
-  test(`desktop 1440px (${scheme}): Rex workspace strip, left-aligned Captain workbench, native Codex notice, and ⌘K switcher`, async () => {
+  test(`desktop 1440px (${scheme}): workspace rail, centered Captain canvas, native Codex notice, and ⌘K switcher`, async () => {
     const app = await open(fixture, {
       width: 1440,
       height: 900,
@@ -23,10 +23,12 @@ for (const scheme of ["dark", "light"] as const) {
     expect(c.canvas).toBe(scheme === "dark" ? "#0b0d11" : "#f7f9fc");
     expect(c.blue).toBe(scheme === "dark" ? "#4c9aff" : "#1a62d6");
 
-    // 2. Top workspace strip owns the 4 discrete tabs, ⌘K trigger, and Settings; narrower navigator owns Sessions/Projects.
+    // 2. The workspace rail keeps destinations independent of the project and session tree.
     const bar = app.layout("id:desktop-workspace-bar")!;
+    const rail = app.layout("id:desktop-workspace-rail")!;
     const sidebar = app.layout("id:desktop-sidebar")!;
-    expect(bar.height).toBe(sizes.workspaceBar);
+    expect(bar.height).toBe(control.touch);
+    expect(sidebar.x).toBe(rail.x + rail.width);
     expect(sidebar.width).toBe(sizes.sidebar);
     expect(app.count("id:workspace-tab-captain")).toBe(1);
     expect(app.count("id:workspace-tab-requirements")).toBe(1);
@@ -34,10 +36,10 @@ for (const scheme of ["dark", "light"] as const) {
     expect(app.count("id:workspace-tab-knowledge")).toBe(1);
     expect(app.shows("id:sidebar-projects")).toBe(true);
 
-    // 3. Captain empty setup is left-aligned within the conversation stream (not centered SaaS hero),
-    // shows automatic native Codex detection, and keeps desktop panel closed by default.
+    // 3. The centered canvas shows native Codex detection with the Activity panel closed.
     const home = app.layout("id:captain-home-empty")!;
-    expect(home.x).toBeLessThan(sidebar.x + sidebar.width + 120);
+    const paneMidpoint = (sidebar.x + sidebar.width + 1440) / 2;
+    expect(Math.abs(home.x + home.width / 2 - paneMidpoint)).toBeLessThan(16);
     expect(app.shows("label:Resize panel")).toBe(false);
     await app.waitFor(
       "text:/Native runtimes ready on connected machines: Codex/",

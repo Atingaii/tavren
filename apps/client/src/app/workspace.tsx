@@ -33,7 +33,10 @@ import { link, workspaceLocation } from "../navigation/location";
 import { PhoneNavigation } from "../navigation/phone-tabs";
 import { DesktopSidebar } from "../navigation/sidebar";
 import { TabletRail } from "../navigation/tablet-rail";
-import { DesktopWorkspaceBar } from "../navigation/workspace-bar";
+import {
+  DesktopWorkspaceBar,
+  DesktopWorkspaceRail,
+} from "../navigation/workspace-bar";
 import { Conversation } from "../pages/chat/conversation";
 import { ConversationEmpty } from "../pages/chat/conversation-empty";
 import { Pending } from "../pages/chat/pending";
@@ -99,21 +102,18 @@ export function Workspace(props: {
   >(start.from ? { from: start.from, fromId: start.fromId } : undefined);
   const collapsed = signal(false);
   const switcherOpen = signal(false);
-  let focusDesktopToggle = false;
+  let desktopToggle: ViewRef | null = null;
   function toggleDesktopSidebar() {
-    focusDesktopToggle = true;
     collapsed.set(!collapsed());
+    desktopToggle?.focus();
   }
   function attachDesktopToggle(node: ViewRef | null) {
-    if (!node || !focusDesktopToggle) return;
-    focusDesktopToggle = false;
-    node.focus();
+    desktopToggle = node;
   }
   /** A tablet's group list folded away, so the conversation takes the width. */
   const listFolded = signal(false);
   const listHidden = () => props.layout === "tablet" && listFolded();
-  // The button that folds the list and the one that brings it back are two views: the one pressed
-  // is gone once the list changes, so the other takes the focus, as the desktop toggle does.
+  // The tablet swaps the fold and expand buttons. Move focus when the new button mounts.
   let focusListToggle = false;
   function toggleList() {
     focusListToggle = true;
@@ -751,19 +751,8 @@ export function Workspace(props: {
   );
   const workspace = () => (
     <View style={grow}>
-      <If
-        when={
-          host.disconnected() &&
-          (!phone() ||
-            (!(page() === "captain" && captain()) &&
-              !(page() === "chat" && mobileOpen() && conversation())))
-        }
-      >
-        <ReconnectingBanner phone={phone()} onConnect={props.onConnect} />
-      </If>
       <If when={props.layout === "desktop"}>
         <DesktopWorkspaceBar
-          page={page()}
           settingsOpen={Boolean(settings())}
           collapsed={collapsed()}
           onNavigate={navigate}
@@ -774,8 +763,23 @@ export function Workspace(props: {
           attachToggle={attachDesktopToggle}
         />
       </If>
+      <If
+        when={
+          host.disconnected() &&
+          (!phone() ||
+            (!(page() === "captain" && captain()) &&
+              !(page() === "chat" && mobileOpen() && conversation())))
+        }
+      >
+        <ReconnectingBanner phone={phone()} onConnect={props.onConnect} />
+      </If>
       <View style={{ ...row, ...grow, alignItems: "stretch" }}>
         <If when={props.layout === "desktop"}>
+          <DesktopWorkspaceRail
+            page={page()}
+            settingsOpen={Boolean(settings())}
+            onNavigate={navigate}
+          />
           <DesktopSidebar
             page={page()}
             onNavigate={navigate}

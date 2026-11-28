@@ -5,7 +5,7 @@ const fixture = "./fixtures/sidebar-alignment.tsx";
 
 const rightEdge = (box: { x: number; width: number }) => box.x + box.width;
 
-test("desktop workspace strip and narrower navigator align cleanly without duplicating primary tabs", async () => {
+test("desktop toolbar, persistent route rail, and optional project tree align", async () => {
   const app = await open(fixture, {
     width: 1440,
     height: 900,
@@ -16,9 +16,11 @@ test("desktop workspace strip and narrower navigator align cleanly without dupli
 
   const bar = app.layout("id:desktop-workspace-bar")!;
   expect(bar).not.toBeNull();
-  expect(bar.height).toBe(sizes.workspaceBar);
+  expect(bar.height).toBe(control.touch);
+  const rail = app.layout("id:desktop-workspace-rail")!;
+  expect(rail.y).toBe(bar.y + bar.height);
 
-  // Top workspace strip owns the 4 discrete workspace tabs, command switcher, and Settings — zero duplicates in sidebar.
+  // The route rail owns primary destinations. The toolbar handles search and Settings.
   expect(app.count("id:workspace-tab-captain")).toBe(1);
   expect(app.count("id:workspace-tab-requirements")).toBe(1);
   expect(app.count("id:workspace-tab-tasks")).toBe(1);
@@ -34,6 +36,7 @@ test("desktop workspace strip and narrower navigator align cleanly without dupli
   expect(sidebar).not.toBeNull();
   expect(sidebar.width).toBe(sizes.sidebar);
   expect(sidebar.y).toBe(bar.y + bar.height);
+  expect(sidebar.x).toBe(rightEdge(rail));
 
   const innerRight = sidebar.x + sidebar.width - border.hair;
   const rightGuide = innerRight - space[12];
@@ -57,11 +60,12 @@ test("desktop workspace strip and narrower navigator align cleanly without dupli
   // Projects section lists the workspace project inside the narrower navigator.
   expect(app.shows("id:sidebar-projects")).toBe(true);
 
-  // Collapsing the navigator hides desktop-sidebar while keeping workspace tabs and Expand sidebar accessible in the top bar.
+  // Collapsing the tree keeps route navigation and the toolbar accessible.
   await app.press("label:Collapse sidebar");
   await app.waitFor("label:Expand sidebar");
   expect(app.shows("id:desktop-sidebar")).toBe(false);
   expect(app.shows("id:desktop-workspace-bar")).toBe(true);
+  expect(app.shows("id:desktop-workspace-rail")).toBe(true);
   expect(app.shows("id:workspace-tab-captain")).toBe(true);
 
   await app.press("label:Expand sidebar");

@@ -9,7 +9,10 @@ import type { Page } from "../../src/navigation/routes";
 import { mount, signal, View } from "nsh";
 import { grow, row } from "../../src/components";
 import { DesktopSidebar } from "../../src/navigation/sidebar";
-import { DesktopWorkspaceBar } from "../../src/navigation/workspace-bar";
+import {
+  DesktopWorkspaceBar,
+  DesktopWorkspaceRail,
+} from "../../src/navigation/workspace-bar";
 import { createHost, Host } from "../../src/services/host";
 
 const now = Date.now();
@@ -190,7 +193,6 @@ function Fixture() {
     <Host.Provider value={host}>
       <View style={grow}>
         <DesktopWorkspaceBar
-          page={page()}
           settingsOpen={page() === "settings"}
           collapsed={collapsed()}
           onNavigate={page.set}
@@ -198,6 +200,11 @@ function Fixture() {
           onOpenSwitcher={() => {}}
         />
         <View style={{ ...row, ...grow, alignItems: "stretch" }}>
+          <DesktopWorkspaceRail
+            page={page()}
+            settingsOpen={page() === "settings"}
+            onNavigate={page.set}
+          />
           <DesktopSidebar
             page={page()}
             onNavigate={page.set}

@@ -1,5 +1,12 @@
 // Adding a model source: the words of each step.
 export const modelSourcesMessages = {
+  addSourceFindSource: ["Search model sources", "搜索模型来源"],
+  addSourceAllSources: ["All", "全部"],
+  addSourceNoSources: ["No matching sources", "没有匹配的模型来源"],
+  addSourceCodexMeta: ["Codex CLI or ChatGPT", "Codex CLI 或 ChatGPT"],
+  addSourceAccountMeta: ["Provider account", "服务商账号"],
+  addSourceKeyMeta: ["API key", "API key"],
+  addSourceEndpointMeta: ["Bring your own endpoint", "自定义 API 地址"],
   addSourceConnectHint: [
     "Connecting lists the models, which is the check. Next: Models.",
     "连接会列出模型，这一步就是校验。下一步：选模型。",

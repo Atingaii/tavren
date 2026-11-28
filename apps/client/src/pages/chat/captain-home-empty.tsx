@@ -1,5 +1,6 @@
 import type { ProjectResults } from "@eta/client-contracts";
 import type { JSX, Signal } from "nsh";
+import type { IconName } from "../../components/icons";
 import type { CaptainStripTarget } from "./captain-strip";
 import { signal, View } from "nsh";
 import {
@@ -30,19 +31,18 @@ import { uiText } from "../../i18n";
 import { CaptainFace } from "../../navigation/captain";
 import { useHost } from "../../services/host";
 import { problemText } from "../../services/problem-text";
-import { Badge, Callout, MonoChip } from "../../ui";
+import { Callout, MonoChip } from "../../ui";
 import { createRuntimeListing, reachable } from "../settings/runtimes/listing";
 import { captainReadiness } from "./captain-readiness";
 import { captainLiveCounts } from "./captain-strip";
 
-const columnMaxWidth = 760;
+const columnMaxWidth = 664;
+const focusCardWidth = 232;
+const setupTextMinWidth = 184;
 const modelPickerMinWidth = 180;
 
 /**
- * Captain's empty workbench pane (left-aligned, top-anchored, hairline-structured).
- * - Unready: compact left-aligned actionable checklist rows without an oversized hero bubble.
- * - Ready with live items: high-density decision & active-work rows linked to the inspector pane.
- * - Ready & quiet: restrained operational prompt with inline quick jumps and real telemetry chips.
+ * Captain's landing keeps setup, active work, and quiet conversation in the same central column.
  */
 export function CaptainHomeEmpty(props: {
   phone: boolean;
@@ -54,6 +54,7 @@ export function CaptainHomeEmpty(props: {
 }) {
   const host = useHost();
   const c = colors();
+  const controlSize = () => (props.phone ? control.touch : control.md);
   const runtimes = createRuntimeListing();
   const readiness = () => captainReadiness(host);
   const counts = () => captainLiveCounts(host);
@@ -132,16 +133,59 @@ export function CaptainHomeEmpty(props: {
     }
   }
 
+  const heading = () => {
+    const state = readiness().phase;
+    return uiText(
+      state === "loading"
+        ? "captainSubtitleLoading"
+        : state === "needs_model"
+          ? "captainSetupModelHeading"
+          : state === "needs_project"
+            ? "captainSetupProjectHeading"
+            : hasLiveItems()
+              ? "captainOverviewTitle"
+              : "captainReadyTitle",
+    );
+  };
+  const description = () => {
+    const state = readiness().phase;
+    return state === "ready" && hasLiveItems()
+      ? undefined
+      : uiText(
+          state === "loading"
+            ? "captainLoadingDescription"
+            : state === "needs_model"
+              ? "captainSetupModelSubtitle"
+              : state === "needs_project"
+                ? "captainSetupProjectSubtitle"
+                : "captainReadyDescription",
+        );
+  };
+  const decisionDetail = () =>
+    [
+      counts().pending > 0
+        ? uiText("captainChipPending", { count: counts().pending })
+        : undefined,
+      counts().review > 0
+        ? uiText("captainChipReview", { count: counts().review })
+        : undefined,
+      counts().blocked > 0
+        ? uiText("captainChipBlocked", { count: counts().blocked })
+        : undefined,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
   return (
     <SmoothScroll
       style={grow}
       scrollbar={false}
       contentStyle={{
         flexGrow: 1,
-        justifyContent: "flex-start",
-        alignItems: "flex-start",
-        paddingHorizontal: props.phone ? space[16] : space[20],
-        paddingVertical: space[16],
+        justifyContent: props.phone ? "flex-start" : "center",
+        alignItems: "center",
+        paddingHorizontal: props.phone ? space[16] : space[32],
+        paddingVertical: props.phone ? space[24] : space[40],
       }}
     >
       <View
@@ -149,464 +193,353 @@ export function CaptainHomeEmpty(props: {
         style={{
           width: "100%",
           maxWidth: columnMaxWidth,
-          gap: space[12],
+          flexShrink: 0,
+          gap: props.phone ? space[20] : space[24],
         }}
       >
+        <View
+          testID={
+            readiness().phase === "loading"
+              ? "captain-readiness-loading"
+              : "captain-workspace-heading"
+          }
+          style={{ gap: space[12] }}
+        >
+          <View
+            style={{
+              ...row,
+              flexWrap: "wrap",
+              justifyContent: "space-between",
+              gap: space[8],
+            }}
+          >
+            <View
+              style={{
+                width: space[48],
+                height: space[48],
+                borderWidth: border.hair,
+                borderColor: c().border,
+                borderRadius: radius.md,
+                backgroundColor: c().surface,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <If
+                when={readiness().phase === "loading"}
+                else={<CaptainFace size={avatar.lg} />}
+              >
+                <Spinner size={icon.md} tone="muted" />
+              </If>
+            </View>
+            <If when={readiness().phase === "ready"}>
+              <View style={{ ...row, flexWrap: "wrap", gap: space[8] }}>
+                <If when={readiness().captainModelShort}>
+                  {(modelName) => <MonoChip text={modelName()} accent />}
+                </If>
+                <If when={projectSummary()}>
+                  {(projectLabel) => <MonoChip text={projectLabel()} />}
+                </If>
+              </View>
+            </If>
+          </View>
+          <View style={{ gap: space[4] }}>
+            <Label
+              variant={props.phone ? "title" : "display"}
+              weight={weight.strong}
+            >
+              {heading()}
+            </Label>
+            <If when={description()}>
+              {(detail) => (
+                <Label variant="body" tone="mutedInk">
+                  {detail()}
+                </Label>
+              )}
+            </If>
+          </View>
+        </View>
+
+        <If when={readiness().phase === "ready"}>
+          <If when={hasLiveItems()}>
+            <View
+              style={{
+                ...row,
+                flexWrap: "wrap",
+                alignItems: "stretch",
+                gap: space[8],
+              }}
+            >
+              <If when={decisionTotal() > 0}>
+                <FocusCard
+                  accent={counts().blocked > 0 ? "red" : "warning"}
+                  title={uiText("captainAttentionNow")}
+                  detail={decisionDetail()}
+                  onPress={() =>
+                    props.onOpenSection(
+                      counts().pending > 0 ? "pending" : "activity",
+                    )
+                  }
+                />
+              </If>
+              <If when={counts().active > 0}>
+                <FocusCard
+                  accent="blue"
+                  title={uiText("captainActiveWork")}
+                  detail={uiText("captainChipActive", {
+                    count: counts().active,
+                  })}
+                  onPress={() => props.onOpenSection("activity")}
+                />
+              </If>
+            </View>
+          </If>
+          <If when={props.onRequirements || props.onAllTasks}>
+            <View style={{ ...row, flexWrap: "wrap", gap: space[8] }}>
+              <If when={props.onRequirements}>
+                <Button
+                  label={uiText("captainOpenRequirements")}
+                  icon="requirements"
+                  tone="plain"
+                  size={controlSize()}
+                  onPress={() => props.onRequirements?.()}
+                />
+              </If>
+              <If when={props.onAllTasks}>
+                <Button
+                  label={uiText("captainOpenTasks")}
+                  icon="tasks"
+                  tone="plain"
+                  size={controlSize()}
+                  onPress={() => props.onAllTasks?.()}
+                />
+              </If>
+            </View>
+          </If>
+        </If>
+
         <If
-          when={readiness().phase === "loading"}
-          else={
-            <If
-              when={readiness().phase !== "ready"}
-              else={
+          when={
+            readiness().phase === "needs_model" ||
+            readiness().phase === "needs_project"
+          }
+        >
+          <View style={{ gap: space[12] }}>
+            <View
+              testID="captain-setup-checklist"
+              style={{
+                borderWidth: border.hair,
+                borderColor: c().border,
+                borderRadius: radius.md,
+                backgroundColor: c().surface,
+              }}
+            >
+              <SetupRow
+                icon="plugsConnected"
+                done={readiness().modelReady}
+                active={!readiness().modelReady}
+                title={uiText("captainSetupStepModelTitle")}
+                summary={
+                  readiness().modelReady
+                    ? uiText("captainSetupStepModelDone", {
+                        model: readiness().captainModelShort,
+                      })
+                    : readiness().modelStale
+                      ? uiText("captainSetupStepModelStale", {
+                          model: readiness().captainModelShort,
+                        })
+                      : readiness().hasAvailableModels
+                        ? uiText("captainSetupStepModelPick")
+                        : uiText("captainSetupStepModelNeedService")
+                }
+                action={
+                  <If
+                    when={
+                      !readiness().modelReady &&
+                      !readiness().hasAvailableModels &&
+                      props.onModelServices
+                    }
+                  >
+                    <Button
+                      label={uiText("captainOpenModelServices")}
+                      tone="primary"
+                      size={controlSize()}
+                      onPress={() => props.onModelServices?.()}
+                    />
+                  </If>
+                }
+              >
                 <If
-                  when={hasLiveItems()}
-                  else={
-                    <View style={{ gap: space[12] }}>
-                      <View
-                        style={{
-                          ...row,
-                          flexWrap: "wrap",
-                          gap: space[8],
-                          paddingBottom: space[12],
-                          borderBottomWidth: 1,
-                          borderColor: c().border,
-                        }}
-                      >
-                        <CaptainFace size={avatar.sm} />
-                        <Label variant="body" weight={weight.strong}>
-                          {uiText("captainReadyTitle")}
-                        </Label>
-                        <If when={readiness().captainModelShort}>
-                          {(modelName) => (
-                            <MonoChip text={modelName()} accent />
-                          )}
-                        </If>
-                        <If when={projectSummary()}>
-                          {(projectLabel) => <MonoChip text={projectLabel()} />}
-                        </If>
-                      </View>
-                      <Label variant="small" tone="mutedInk">
-                        {uiText("captainReadyDescription")}
-                      </Label>
-                      <If when={props.onRequirements || props.onAllTasks}>
-                        <View
-                          style={{
-                            ...row,
-                            flexWrap: "wrap",
-                            gap: space[8],
-                            paddingTop: space[4],
-                          }}
-                        >
-                          <If when={props.onRequirements}>
-                            <Button
-                              label={uiText("captainOpenRequirements")}
-                              icon="requirements"
-                              tone="plain"
-                              size={control.sm}
-                              onPress={() => props.onRequirements?.()}
-                            />
-                          </If>
-                          <If when={props.onAllTasks}>
-                            <Button
-                              label={uiText("captainOpenTasks")}
-                              icon="tasks"
-                              tone="plain"
-                              size={control.sm}
-                              onPress={() => props.onAllTasks?.()}
-                            />
-                          </If>
-                        </View>
-                      </If>
-                    </View>
+                  when={
+                    !readiness().modelReady && readiness().hasAvailableModels
                   }
                 >
-                  <View style={{ gap: space[12] }}>
-                    <View
-                      style={{
-                        ...row,
-                        flexWrap: "wrap",
-                        gap: space[8],
-                        paddingBottom: space[8],
-                        borderBottomWidth: 1,
-                        borderColor: c().border,
-                      }}
-                    >
-                      <CaptainFace size={avatar.sm} />
-                      <Label variant="body" weight={weight.strong}>
-                        {uiText("captainOverviewTitle")}
-                      </Label>
-                      <If when={readiness().captainModelShort}>
-                        {(modelName) => <MonoChip text={modelName()} accent />}
-                      </If>
-                      <If when={projectSummary()}>
-                        {(projectLabel) => <MonoChip text={projectLabel()} />}
-                      </If>
+                  <View
+                    style={{
+                      ...row,
+                      flexWrap: "wrap",
+                      gap: space[8],
+                      marginTop: space[12],
+                    }}
+                  >
+                    <View style={{ flex: 1, minWidth: modelPickerMinWidth }}>
+                      <ModelSelect
+                        value={props.model()}
+                        onChange={props.model.set}
+                        triggerStyle={{ height: controlSize() }}
+                      />
                     </View>
-
-                    <View
-                      style={{
-                        borderTopWidth: 1,
-                        borderColor: c().border,
-                      }}
-                    >
-                      <If when={decisionTotal() > 0}>
-                        <FocusSummaryRow
-                          accent={counts().blocked > 0 ? "red" : "warning"}
-                          title={uiText("captainAttentionNow")}
-                          detail={[
-                            counts().pending > 0
-                              ? uiText("captainChipPending", {
-                                  count: counts().pending,
-                                })
-                              : undefined,
-                            counts().review > 0
-                              ? uiText("captainChipReview", {
-                                  count: counts().review,
-                                })
-                              : undefined,
-                            counts().blocked > 0
-                              ? uiText("captainChipBlocked", {
-                                  count: counts().blocked,
-                                })
-                              : undefined,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                          count={decisionTotal()}
-                          onPress={() =>
-                            props.onOpenSection(
-                              counts().pending > 0 ? "pending" : "activity",
-                            )
-                          }
-                        />
-                      </If>
-                      <If when={counts().active > 0}>
-                        <FocusSummaryRow
-                          accent="blue"
-                          title={uiText("captainActiveWork")}
-                          detail={uiText("captainChipActive", {
-                            count: counts().active,
-                          })}
-                          count={counts().active}
-                          onPress={() => props.onOpenSection("activity")}
-                        />
-                      </If>
-                    </View>
-
-                    <If when={props.onRequirements || props.onAllTasks}>
-                      <View style={{ ...row, flexWrap: "wrap", gap: space[8] }}>
+                    <Button
+                      label={uiText("saveModel")}
+                      tone="primary"
+                      size={controlSize()}
+                      disabled={!props.model() || savingModel()}
+                      busy={savingModel()}
+                      onPress={() => void saveCaptainModel()}
+                    />
+                    <If when={props.onModelServices}>
+                      <Button
+                        label={uiText("captainOpenModelServices")}
+                        tone="ghost"
+                        size={controlSize()}
+                        onPress={() => props.onModelServices?.()}
+                      />
+                    </If>
+                  </View>
+                </If>
+              </SetupRow>
+              <SetupRow
+                divided
+                icon="folder"
+                done={readiness().projectReady}
+                active={readiness().modelReady && !readiness().projectReady}
+                title={uiText("captainSetupStepProjectTitle")}
+                summary={
+                  readiness().projectReady
+                    ? uiText("captainSetupStepProjectDone", {
+                        value: projectSummary(),
+                      })
+                    : uiText("captainSetupStepProjectHint")
+                }
+                action={
+                  <If when={!readiness().projectReady}>
+                    <If
+                      when={host.can("projects.create")}
+                      else={
                         <If when={props.onRequirements}>
                           <Button
                             label={uiText("captainOpenRequirements")}
                             icon="requirements"
                             tone="plain"
-                            size={control.sm}
+                            size={controlSize()}
                             onPress={() => props.onRequirements?.()}
                           />
                         </If>
-                        <If when={props.onAllTasks}>
-                          <Button
-                            label={uiText("captainOpenTasks")}
-                            icon="tasks"
-                            tone="plain"
-                            size={control.sm}
-                            onPress={() => props.onAllTasks?.()}
-                          />
-                        </If>
-                      </View>
-                    </If>
-                  </View>
-                </If>
-              }
-            >
-              <View testID="captain-setup-checklist" style={{ gap: space[8] }}>
-                <View
-                  style={{
-                    gap: space[4],
-                    paddingBottom: space[12],
-                    borderBottomWidth: 1,
-                    borderColor: c().border,
-                  }}
-                >
-                  <View style={{ ...row, flexWrap: "wrap", gap: space[8] }}>
-                    <CaptainFace size={avatar.sm} />
-                    <Label variant="body" weight={weight.strong}>
-                      {uiText(
-                        readiness().phase === "needs_model"
-                          ? "captainSetupModelHeading"
-                          : "captainSetupProjectHeading",
-                      )}
-                    </Label>
-                    <Badge
-                      label={uiText("captainSetupBadge")}
-                      tone="warning"
-                      size="caption"
-                    />
-                  </View>
-                  <Label variant="small" tone="muted">
-                    {uiText(
-                      readiness().phase === "needs_model"
-                        ? "captainSetupModelSubtitle"
-                        : "captainSetupProjectSubtitle",
-                    )}
-                  </Label>
-                </View>
-
-                <View>
-                  <SetupRow
-                    code="01"
-                    done={readiness().modelReady}
-                    active={!readiness().modelReady}
-                    title={uiText("captainSetupStepModelTitle")}
-                    summary={
-                      readiness().modelReady
-                        ? uiText("captainSetupStepModelDone", {
-                            model: readiness().captainModelShort,
-                          })
-                        : readiness().modelStale
-                          ? uiText("captainSetupStepModelStale", {
-                              model: readiness().captainModelShort,
-                            })
-                          : readiness().hasAvailableModels
-                            ? uiText("captainSetupStepModelPick")
-                            : uiText("captainSetupStepModelNeedService")
-                    }
-                  >
-                    <If when={!readiness().modelReady}>
-                      <If
-                        when={readiness().hasAvailableModels}
-                        else={
-                          <If when={props.onModelServices}>
-                            <View style={{ alignItems: "flex-start" }}>
-                              <Button
-                                label={uiText("captainOpenModelServices")}
-                                icon="plugsConnected"
-                                tone="primary"
-                                size={control.md}
-                                onPress={() => props.onModelServices?.()}
-                              />
-                            </View>
-                          </If>
-                        }
-                      >
-                        <View style={{ gap: space[8] }}>
-                          <View
-                            style={{
-                              ...row,
-                              flexWrap: "wrap",
-                              gap: space[8],
-                            }}
-                          >
-                            <View
-                              style={{ flex: 1, minWidth: modelPickerMinWidth }}
-                            >
-                              <ModelSelect
-                                value={props.model()}
-                                onChange={props.model.set}
-                              />
-                            </View>
-                            <Button
-                              label={uiText("saveModel")}
-                              tone="primary"
-                              size={control.md}
-                              disabled={!props.model() || savingModel()}
-                              busy={savingModel()}
-                              onPress={() => void saveCaptainModel()}
-                            />
-                          </View>
-                          <If when={props.onModelServices}>
-                            <View style={{ alignItems: "flex-start" }}>
-                              <Button
-                                label={uiText("captainOpenModelServices")}
-                                tone="ghost"
-                                size={control.sm}
-                                onPress={() => props.onModelServices?.()}
-                              />
-                            </View>
-                          </If>
-                        </View>
+                      }
+                    >
+                      <If when={!addingProject()}>
+                        <Button
+                          label={uiText("captainAddProject")}
+                          icon="plus"
+                          tone={readiness().modelReady ? "primary" : "plain"}
+                          size={controlSize()}
+                          onPress={() => {
+                            projectError.set("");
+                            addingProject.set(true);
+                          }}
+                        />
                       </If>
                     </If>
-                  </SetupRow>
-
-                  <SetupRow
-                    code="02"
-                    done={readiness().projectReady}
-                    active={readiness().modelReady && !readiness().projectReady}
-                    title={uiText("captainSetupStepProjectTitle")}
-                    summary={
-                      readiness().projectReady
-                        ? uiText("captainSetupStepProjectDone", {
-                            value: projectSummary(),
-                          })
-                        : uiText("captainSetupStepProjectHint")
-                    }
-                  >
-                    <If when={!readiness().projectReady}>
-                      <If
-                        when={host.can("projects.create")}
-                        else={
-                          <If when={props.onRequirements}>
-                            <View style={{ alignItems: "flex-start" }}>
-                              <Button
-                                label={uiText("captainOpenRequirements")}
-                                icon="requirements"
-                                tone="plain"
-                                size={control.md}
-                                onPress={() => props.onRequirements?.()}
-                              />
-                            </View>
-                          </If>
-                        }
-                      >
-                        <If
-                          when={addingProject()}
-                          else={
-                            <View style={{ alignItems: "flex-start" }}>
-                              <Button
-                                label={uiText("captainAddProject")}
-                                icon="plus"
-                                tone={
-                                  readiness().modelReady ? "primary" : "plain"
-                                }
-                                size={control.md}
-                                onPress={() => {
-                                  projectError.set("");
-                                  addingProject.set(true);
-                                }}
-                              />
-                            </View>
-                          }
-                        >
-                          <View
-                            style={{
-                              gap: space[8],
-                              padding: space[12],
-                              borderRadius: radius.sm,
-                              borderWidth: 1,
-                              borderColor: c().border,
-                              backgroundColor: c().surface,
-                            }}
-                          >
-                            <If when={projectError()}>
-                              {(message) => (
-                                <Callout
-                                  tone="danger"
-                                  icon="warning"
-                                  title={message()}
-                                />
-                              )}
-                            </If>
-                            <Field
-                              label={uiText("directoryPath")}
-                              placeholder={uiText(
-                                "requirementProjectPathPlaceholder",
-                              )}
-                              value={projectPath()}
-                              onChange={projectPath.set}
-                              compact
-                            />
-                            <Field
-                              label={uiText("name")}
-                              placeholder={uiText(
-                                "requirementProjectNamePlaceholder",
-                              )}
-                              value={projectName()}
-                              onChange={projectName.set}
-                              compact
-                            />
-                            <View
-                              style={{
-                                ...row,
-                                justifyContent: "flex-end",
-                                gap: space[8],
-                              }}
-                            >
-                              <Button
-                                label={uiText("cancel")}
-                                tone="ghost"
-                                size={control.sm}
-                                onPress={() => {
-                                  projectError.set("");
-                                  addingProject.set(false);
-                                }}
-                              />
-                              <Button
-                                label={uiText("requirementCreateProject")}
-                                tone="primary"
-                                size={control.sm}
-                                busy={creatingProject()}
-                                disabled={
-                                  !projectPath().trim() || creatingProject()
-                                }
-                                onPress={() => void createProject()}
-                              />
-                            </View>
-                          </View>
-                        </If>
-                      </If>
-                    </If>
-                  </SetupRow>
-                </View>
-
-                <If when={readiness().phase === "needs_project"}>
-                  <Label variant="caption" tone="muted">
-                    {uiText("captainProjectOptionalChatNote")}
-                  </Label>
-                </If>
-                <If when={detectedNativeRuntimes().length > 0}>
+                  </If>
+                }
+              >
+                <If when={addingProject() && !readiness().projectReady}>
                   <View
                     style={{
-                      gap: space[4],
-                      paddingVertical: space[8],
-                      paddingHorizontal: space[12],
-                      borderLeftWidth: border.thick,
-                      borderLeftColor: c().green,
-                      borderWidth: 1,
+                      gap: space[8],
+                      marginTop: space[12],
+                      padding: space[12],
+                      borderRadius: radius.sm,
+                      borderWidth: border.hair,
                       borderColor: c().border,
-                      backgroundColor: c().surface,
+                      backgroundColor: c().canvas,
                     }}
                   >
-                    <View style={{ ...row, flexWrap: "wrap", gap: space[8] }}>
-                      <StatusDot color={c().green} />
-                      <Label
-                        variant="small"
-                        weight={weight.strong}
-                        style={{ flexShrink: 1, minWidth: 0 }}
-                      >
-                        {uiText("captainNativeRuntimesReady", {
-                          runtimes: detectedNativeRuntimes().join(", "),
-                        })}
-                      </Label>
+                    <If when={projectError()}>
+                      {(message) => (
+                        <Callout
+                          tone="danger"
+                          icon="warning"
+                          title={message()}
+                        />
+                      )}
+                    </If>
+                    <Field
+                      label={uiText("directoryPath")}
+                      placeholder={uiText("requirementProjectPathPlaceholder")}
+                      value={projectPath()}
+                      onChange={projectPath.set}
+                      compact={!props.phone}
+                    />
+                    <Field
+                      label={uiText("name")}
+                      placeholder={uiText("requirementProjectNamePlaceholder")}
+                      value={projectName()}
+                      onChange={projectName.set}
+                      compact={!props.phone}
+                    />
+                    <View
+                      style={{
+                        ...row,
+                        flexWrap: "wrap",
+                        justifyContent: "flex-end",
+                        gap: space[8],
+                      }}
+                    >
+                      <Button
+                        label={uiText("cancel")}
+                        tone="ghost"
+                        size={controlSize()}
+                        onPress={() => {
+                          projectError.set("");
+                          addingProject.set(false);
+                        }}
+                      />
+                      <Button
+                        label={uiText("requirementCreateProject")}
+                        tone="primary"
+                        size={controlSize()}
+                        busy={creatingProject()}
+                        disabled={!projectPath().trim() || creatingProject()}
+                        onPress={() => void createProject()}
+                      />
                     </View>
-                    <Label variant="caption" tone="muted">
-                      {uiText("captainNativeRuntimesScopeNote")}
-                    </Label>
                   </View>
                 </If>
+              </SetupRow>
+            </View>
+            <If when={readiness().phase === "needs_project"}>
+              <Label variant="small" tone="mutedInk">
+                {uiText("captainProjectOptionalChatNote")}
+              </Label>
+            </If>
+            <If when={detectedNativeRuntimes().length > 0}>
+              <View style={{ ...row, alignItems: "flex-start", gap: space[8] }}>
+                <View style={{ paddingTop: space[4] }}>
+                  <StatusDot color={c().green} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0, gap: space[2] }}>
+                  <Label variant="small" weight={weight.strong}>
+                    {uiText("captainNativeRuntimesReady", {
+                      runtimes: detectedNativeRuntimes().join(", "),
+                    })}
+                  </Label>
+                  <Label variant="small" tone="mutedInk">
+                    {uiText("captainNativeRuntimesScopeNote")}
+                  </Label>
+                </View>
               </View>
             </If>
-          }
-        >
-          <View
-            testID="captain-readiness-loading"
-            style={{
-              ...row,
-              gap: space[12],
-              paddingVertical: space[12],
-              borderBottomWidth: 1,
-              borderColor: c().border,
-            }}
-          >
-            <Spinner size={icon.md} tone="muted" />
-            <View style={{ flex: 1, minWidth: 0, gap: space[2] }}>
-              <Label variant="small" weight={weight.strong}>
-                {uiText("captainSubtitleLoading")}
-              </Label>
-              <Label variant="caption" tone="muted">
-                {uiText("captainLoadingDescription")}
-              </Label>
-            </View>
           </View>
         </If>
       </View>
@@ -615,106 +548,88 @@ export function CaptainHomeEmpty(props: {
 }
 
 function SetupRow(props: {
-  code: string;
+  icon: IconName;
   done: boolean;
   active: boolean;
+  divided?: boolean;
   title: string;
   summary: string;
-  children?: JSX.Element;
+  action: JSX.Element;
+  children: JSX.Element;
 }) {
   const c = colors();
   return (
     <View
       style={{
-        gap: space[8],
-        paddingVertical: space[12],
-        paddingLeft: props.active ? space[12] - border.thick : 0,
-        borderLeftWidth: props.active ? border.thick : 0,
-        borderLeftColor: props.active ? c().blue : "transparent",
-        borderBottomWidth: 1,
+        padding: space[12],
+        borderTopWidth: props.divided ? border.hair : 0,
         borderColor: c().border,
       }}
     >
-      <View style={{ ...row, alignItems: "flex-start", gap: space[8] }}>
+      <View
+        style={{
+          ...row,
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          gap: space[12],
+        }}
+      >
         <View
           style={{
-            width: control.sm,
-            height: control.sm,
-            borderRadius: radius.sm,
-            alignItems: "center",
-            justifyContent: "center",
-            borderWidth: 1,
-            borderColor: props.done
-              ? c().green
-              : props.active
-                ? c().blue
-                : c().border,
-            backgroundColor: props.done
-              ? c().greenFill
-              : props.active
-                ? c().blueFill
-                : c().surface,
-            flexShrink: 0,
+            ...row,
+            flex: 1,
+            alignItems: "flex-start",
+            minWidth: setupTextMinWidth,
+            gap: space[8],
           }}
         >
-          <If
-            when={props.done}
-            else={
-              <Label
-                variant="caption"
-                tone={props.active ? "blue" : "muted"}
-                weight={weight.strong}
-                mono
-              >
-                {props.code}
-              </Label>
-            }
+          <View
+            style={{
+              width: control.lg,
+              height: control.lg,
+              borderRadius: radius.sm,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: props.done
+                ? c().greenFill
+                : props.active
+                  ? c().blueFill
+                  : c().canvas,
+              flexShrink: 0,
+            }}
           >
-            <Icon name="check" size={icon.sm} tone="green" />
-          </If>
+            <Icon
+              name={props.done ? "check" : props.icon}
+              size={icon.md}
+              tone={props.done ? "green" : props.active ? "blue" : "muted"}
+            />
+          </View>
+          <View style={{ flex: 1, minWidth: 0, gap: space[2] }}>
+            <Label variant="body" weight={weight.strong}>
+              {props.title}
+            </Label>
+            <Label variant="small" tone="mutedInk">
+              {props.summary}
+            </Label>
+          </View>
         </View>
-        <View style={{ flex: 1, minWidth: 0, gap: space[2] }}>
-          <Label
-            variant="small"
-            weight={weight.strong}
-            tone={props.done ? "mutedInk" : "ink"}
-          >
-            {props.title}
-          </Label>
-          <Label variant="caption" tone="muted">
-            {props.summary}
-          </Label>
-        </View>
+        {props.action}
       </View>
-      <If when={props.children}>
-        <View style={{ paddingLeft: control.sm + space[8] }}>
-          {props.children}
-        </View>
-      </If>
+      {props.children}
     </View>
   );
 }
 
-function FocusSummaryRow(props: {
+function FocusCard(props: {
   accent: "warning" | "red" | "blue";
   title: string;
   detail: string;
-  count: number;
   onPress: () => void;
 }) {
   const c = colors();
-  const barColor = () =>
-    props.accent === "red"
-      ? c().red
-      : props.accent === "warning"
-        ? c().warning
-        : c().blue;
+  const barColor = () => c()[props.accent];
   const textTone = () =>
-    props.accent === "red"
-      ? ("red" as const)
-      : props.accent === "warning"
-        ? ("warningInk" as const)
-        : ("blue" as const);
+    props.accent === "warning" ? "warningInk" : props.accent;
   return (
     <View
       role="button"
@@ -723,32 +638,31 @@ function FocusSummaryRow(props: {
       hoverStyle={{ backgroundColor: c().selected }}
       focusVisibleStyle={focusRing(c(), "inset")}
       style={{
-        ...row,
+        flexGrow: 1,
+        flexBasis: focusCardWidth,
         gap: space[8],
-        paddingLeft: space[12] - border.thick,
-        paddingRight: space[12],
-        paddingVertical: space[12],
-        borderLeftWidth: border.thick,
-        borderLeftColor: barColor(),
-        borderBottomWidth: 1,
+        padding: space[12],
+        borderWidth: border.hair,
         borderColor: c().border,
+        borderRadius: radius.md,
         backgroundColor: c().surface,
         cursor: "pointer",
       }}
     >
-      <StatusDot color={barColor()} />
-      <View style={{ flex: 1, minWidth: 0, gap: space[2] }}>
-        <Label variant="small" weight={weight.strong} lines={1}>
+      <View style={{ ...row, gap: space[8], justifyContent: "space-between" }}>
+        <StatusDot color={barColor()} />
+        <Label
+          variant="small"
+          weight={weight.strong}
+          style={{ flex: 1, minWidth: 0 }}
+        >
           {props.title}
         </Label>
-        <Label variant="caption" tone={textTone()} lines={1}>
-          {props.detail}
-        </Label>
+        <Icon name="right" size={icon.sm} tone="muted" />
       </View>
-      <Label variant="caption" tone={textTone()} weight={weight.strong} mono>
-        {String(props.count)}
+      <Label variant="small" tone={textTone()}>
+        {props.detail}
       </Label>
-      <Icon name="right" size={icon.sm} tone="muted" />
     </View>
   );
 }

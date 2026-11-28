@@ -7,22 +7,39 @@ import type {
   ProvidersView,
   SourceQuota,
 } from "@eta/client-contracts";
-import type { ViewRef } from "nsh";
+import type { JSX, ViewRef } from "nsh";
 import type { EntityStatus } from "../section";
 import type { DisplayedSourceSummary } from "./source-summaries";
 import { keyMissing, providerLabel } from "@eta/client-contracts";
 import { signal, View, windowSize } from "nsh";
-import { ActionItem, colors, Label, row } from "../../../components";
+import {
+  ActionItem,
+  ActionMenu,
+  colors,
+  focusRing,
+  Icon,
+  Label,
+  row,
+} from "../../../components";
 import { showToast } from "../../../components/toast";
-import { opacity, space } from "../../../components/tokens";
+import {
+  control,
+  icon,
+  opacity,
+  space,
+  weight,
+} from "../../../components/tokens";
 import { formatLocale, uiText } from "../../../i18n";
 import { useHost } from "../../../services/host";
-import { EntityRow, LetterBox } from "../section";
+import { Card, SearchField } from "../../../ui";
+import { LetterBox, StatusLine } from "../section";
 import { logoKey, useSourceLogos } from "./logos";
 import { billingClock, localTime, percentText } from "./quota";
 
 /** The bar showing how much of a source's quota is used. */
 const usageBarWidth = 56;
+/** Two cards leave an even gutter at any non-phone settings width. */
+const tileWidth = { narrow: "100%", wide: "48%" } as const;
 
 /** Every model source in one list: the gateway's accounts first, then the config's providers. */
 export function useModelSources() {
@@ -38,6 +55,8 @@ export function useModelSources() {
 export function ModelSourceList(props: {
   phone: boolean;
   summaries: DisplayedSourceSummary[];
+  query?: string;
+  onQuery?: (value: string) => void;
   onProvider: (provider: ProviderSummary) => void;
   /** Opens an account's subscription detail. */
   onAccount: (id: string, connector: string) => void;
@@ -183,211 +202,326 @@ export function ModelSourceList(props: {
         : { label: uiText("sourceNeedsLogin"), color: c().warning };
     return { label: uiText("sourceWorking"), color: c().green };
   };
+  const query = () => (props.query ?? "").trim().toLowerCase();
+  const matches = (...labels: string[]) =>
+    labels.some((label) => label.toLowerCase().includes(query()));
+  const visibleAccounts = () =>
+    accounts().filter((item) =>
+      matches(accountTitle(item), item.label, item.connector),
+    );
+  const visibleProviders = () =>
+    providers().filter((item) =>
+      matches(
+        providerLabel(item),
+        item.baseUrl,
+        ...item.models.map((model) => model.name ?? model.id),
+      ),
+    );
   return (
-    <>
-      <Each of={accounts()} key={(item) => item.id}>
-        {(item) => (
-          <EntityRow
-            title={accountTitle(item())}
-            titleTone={item().state === "disabled" ? "muted" : "ink"}
-            leading={
-              <LetterBox
-                name={connector(item())?.name ?? item().label}
-                logo={logo(logoKey.connector(item().connector))}
-              />
-            }
-            meta={
-              <View style={{ gap: space[2] }}>
-                <View
-                  style={{
-                    ...row,
-                    flexWrap: "wrap",
-                    columnGap: space[8],
-                    rowGap: space[2],
-                  }}
-                >
-                  <Label variant="small" tone="muted">
-                    {modelCount(item())}
-                  </Label>
-                  <If when={quota(item())}>
-                    {(value) => (
-                      <View
-                        style={{
-                          ...row,
-                          gap: space[4],
-                          maxWidth: "100%",
-                          opacity:
-                            value().previousAt === undefined
-                              ? 1
-                              : opacity.muted,
-                        }}
-                      >
+    <View style={{ padding: space[16], gap: space[12] }}>
+      <If when={props.onQuery}>
+        {(change) => (
+          <SearchField
+            label={uiText("modelSourcesSearch")}
+            value={props.query ?? ""}
+            onChange={(value) => change()(value)}
+          />
+        )}
+      </If>
+      <If when={!visibleAccounts().length && !visibleProviders().length}>
+        <Label variant="small" tone="muted">
+          {uiText("modelSourcesNoMatches")}
+        </Label>
+      </If>
+      <View
+        style={{
+          ...row,
+          alignItems: "stretch",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          rowGap: space[12],
+        }}
+      >
+        <Each of={visibleAccounts()} key={(item) => item.id}>
+          {(item) => (
+            <SourceTile
+              phone={props.phone}
+              title={accountTitle(item())}
+              titleTone={item().state === "disabled" ? "muted" : "ink"}
+              leading={
+                <LetterBox
+                  name={connector(item())?.name ?? item().label}
+                  logo={logo(logoKey.connector(item().connector))}
+                />
+              }
+              meta={
+                <View style={{ gap: space[2] }}>
+                  <View
+                    style={{
+                      ...row,
+                      flexWrap: "wrap",
+                      columnGap: space[8],
+                      rowGap: space[2],
+                    }}
+                  >
+                    <Label variant="small" tone="muted">
+                      {modelCount(item())}
+                    </Label>
+                    <If when={quota(item())}>
+                      {(value) => (
                         <View
                           style={{
-                            width: usageBarWidth,
-                            height: space[4],
-                            flexShrink: 0,
-                            borderWidth: 1,
-                            borderColor: c().strong,
+                            ...row,
+                            gap: space[4],
+                            maxWidth: "100%",
+                            opacity:
+                              value().previousAt === undefined
+                                ? 1
+                                : opacity.muted,
                           }}
                         >
                           <View
                             style={{
-                              width: (54 * value().usedPercent) / 100,
-                              height: space[2],
-                              backgroundColor: c().ink,
+                              width: usageBarWidth,
+                              height: space[4],
+                              flexShrink: 0,
+                              borderWidth: 1,
+                              borderColor: c().strong,
                             }}
-                          />
+                          >
+                            <View
+                              style={{
+                                width: (54 * value().usedPercent) / 100,
+                                height: space[2],
+                                backgroundColor: c().ink,
+                              }}
+                            />
+                          </View>
+                          <Label variant="small" tone="muted">
+                            {usedText(value())}
+                          </Label>
                         </View>
-                        <Label variant="small" tone="muted">
-                          {usedText(value())}
-                        </Label>
-                      </View>
-                    )}
-                  </If>
-                </View>
-                <If when={quota(item())?.resetsAt}>
-                  {(time) => (
-                    <Label
-                      variant="small"
-                      tone="muted"
-                      style={{
-                        opacity:
-                          quota(item())?.previousAt === undefined
-                            ? 1
-                            : opacity.muted,
-                      }}
-                    >
-                      {uiText("modelQuotaResetsAt", {
-                        time: localTime(time()),
-                      })}
-                    </Label>
-                  )}
-                </If>
-                <If when={quota(item())?.previousAt}>
-                  {(time) => (
-                    <Label variant="small" tone="muted">
-                      {previousText(time())}
-                    </Label>
-                  )}
-                </If>
-              </View>
-            }
-            wideMeta={props.phone}
-            status={accountStatus(item())}
-            accessibilityLabel={[
-              item().label,
-              item().connector,
-              item().state,
-              quota(item()) && usedText(quota(item())!),
-              quota(item())?.resetsAt &&
-                uiText("modelQuotaResetsAt", {
-                  time: localTime(quota(item())?.resetsAt),
-                }),
-              quota(item())?.previousAt &&
-                previousText(quota(item())!.previousAt!),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            controlRef={(node) => props.onRef(`account:${item().id}`, node)}
-            onPress={() => props.onAccount(item().id, item().connector)}
-            menuLabel={item().label}
-            menu={
-              <ActionItem
-                label={
-                  item().state === "disabled"
-                    ? uiText("enable")
-                    : uiText("disable")
-                }
-                onSelect={() =>
-                  toggleAccount(item().id, item().state === "disabled")
-                }
-              />
-            }
-          />
-        )}
-      </Each>
-      <Each of={providers()} key={(item) => item.id}>
-        {(item) => (
-          <EntityRow
-            title={providerLabel(item())}
-            leading={
-              <LetterBox
-                name={providerLabel(item())}
-                logo={logo(logoKey.provider(item().id))}
-              />
-            }
-            meta={
-              <View style={{ gap: space[2] }}>
-                <View
-                  style={
-                    narrow()
-                      ? { alignItems: "flex-start", gap: space[4] }
-                      : {
-                          ...row,
-                          alignItems: "flex-start",
-                          gap: props.phone ? space[16] : space[8],
-                        }
-                  }
-                >
-                  <Label variant="small" tone="muted">
-                    {uiText("sourceModelCount", {
-                      count: item().models.length,
-                    })}
-                  </Label>
-                  <If when={balance(item())}>
-                    {(value) => (
-                      <View
+                      )}
+                    </If>
+                  </View>
+                  <If when={quota(item())?.resetsAt}>
+                    {(time) => (
+                      <Label
+                        variant="small"
+                        tone="muted"
                         style={{
-                          ...(narrow()
-                            ? { alignItems: "flex-start" as const }
-                            : { ...row, flex: 1 }),
-                          minWidth: 0,
-                          flexWrap: "wrap",
-                          columnGap: space[8],
-                          rowGap: narrow() ? space[4] : space[2],
                           opacity:
-                            value().previousAt === undefined
+                            quota(item())?.previousAt === undefined
                               ? 1
                               : opacity.muted,
                         }}
                       >
-                        <Each of={value().amounts}>
-                          {(amount) => (
-                            <Label variant="small" tone="muted">
-                              {amount()}
-                            </Label>
-                          )}
-                        </Each>
-                      </View>
+                        {uiText("modelQuotaResetsAt", {
+                          time: localTime(time()),
+                        })}
+                      </Label>
+                    )}
+                  </If>
+                  <If when={quota(item())?.previousAt}>
+                    {(time) => (
+                      <Label variant="small" tone="muted">
+                        {previousText(time())}
+                      </Label>
                     )}
                   </If>
                 </View>
-                <If when={balance(item())?.previousAt}>
-                  {(time) => (
+              }
+              status={accountStatus(item())}
+              accessibilityLabel={[
+                item().label,
+                item().connector,
+                item().state,
+                quota(item()) && usedText(quota(item())!),
+                quota(item())?.resetsAt &&
+                  uiText("modelQuotaResetsAt", {
+                    time: localTime(quota(item())?.resetsAt),
+                  }),
+                quota(item())?.previousAt &&
+                  previousText(quota(item())!.previousAt!),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              controlRef={(node) => props.onRef(`account:${item().id}`, node)}
+              onPress={() => props.onAccount(item().id, item().connector)}
+              menuLabel={item().label}
+              menu={
+                <ActionItem
+                  label={
+                    item().state === "disabled"
+                      ? uiText("enable")
+                      : uiText("disable")
+                  }
+                  onSelect={() =>
+                    toggleAccount(item().id, item().state === "disabled")
+                  }
+                />
+              }
+            />
+          )}
+        </Each>
+        <Each of={visibleProviders()} key={(item) => item.id}>
+          {(item) => (
+            <SourceTile
+              phone={props.phone}
+              title={providerLabel(item())}
+              leading={
+                <LetterBox
+                  name={providerLabel(item())}
+                  logo={logo(logoKey.provider(item().id))}
+                />
+              }
+              meta={
+                <View style={{ gap: space[2] }}>
+                  <View
+                    style={
+                      narrow()
+                        ? { alignItems: "flex-start", gap: space[4] }
+                        : {
+                            ...row,
+                            alignItems: "flex-start",
+                            gap: props.phone ? space[16] : space[8],
+                          }
+                    }
+                  >
                     <Label variant="small" tone="muted">
-                      {previousText(time())}
+                      {uiText("sourceModelCount", {
+                        count: item().models.length,
+                      })}
                     </Label>
-                  )}
-                </If>
-              </View>
-            }
-            wideMeta={props.phone}
-            accessibilityLabel={[
-              providerLabel(item()),
-              ...(balance(item())?.amounts ?? []),
-              balance(item())?.previousAt &&
-                previousText(balance(item())!.previousAt!),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            status={providerStatus(item())}
-            caret
-            controlRef={(node) => props.onRef(`source:${item().id}`, node)}
-            onPress={() => props.onProvider(item())}
-          />
-        )}
-      </Each>
-    </>
+                    <If when={balance(item())}>
+                      {(value) => (
+                        <View
+                          style={{
+                            ...(narrow()
+                              ? { alignItems: "flex-start" as const }
+                              : { ...row, flex: 1 }),
+                            minWidth: 0,
+                            flexWrap: "wrap",
+                            columnGap: space[8],
+                            rowGap: narrow() ? space[4] : space[2],
+                            opacity:
+                              value().previousAt === undefined
+                                ? 1
+                                : opacity.muted,
+                          }}
+                        >
+                          <Each of={value().amounts}>
+                            {(amount) => (
+                              <Label variant="small" tone="muted">
+                                {amount()}
+                              </Label>
+                            )}
+                          </Each>
+                        </View>
+                      )}
+                    </If>
+                  </View>
+                  <If when={balance(item())?.previousAt}>
+                    {(time) => (
+                      <Label variant="small" tone="muted">
+                        {previousText(time())}
+                      </Label>
+                    )}
+                  </If>
+                </View>
+              }
+              accessibilityLabel={[
+                providerLabel(item()),
+                ...(balance(item())?.amounts ?? []),
+                balance(item())?.previousAt &&
+                  previousText(balance(item())!.previousAt!),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              status={providerStatus(item())}
+              controlRef={(node) => props.onRef(`source:${item().id}`, node)}
+              onPress={() => props.onProvider(item())}
+            />
+          )}
+        </Each>
+      </View>
+    </View>
+  );
+}
+
+function SourceTile(props: {
+  phone: boolean;
+  title: string;
+  titleTone?: "ink" | "muted";
+  leading: JSX.Element;
+  meta: JSX.Element;
+  status: EntityStatus;
+  accessibilityLabel: string;
+  controlRef: (node: ViewRef) => void;
+  onPress: () => void;
+  menu?: JSX.Element;
+  menuLabel?: string;
+}) {
+  const c = colors();
+  return (
+    <Card
+      surface="canvas"
+      style={{ width: props.phone ? tileWidth.narrow : tileWidth.wide }}
+    >
+      <View
+        role="button"
+        accessibilityLabel={props.accessibilityLabel}
+        ref={props.controlRef}
+        onPress={props.onPress}
+        hoverStyle={{ backgroundColor: c().selected }}
+        focusVisibleStyle={focusRing(c(), "inset")}
+        style={{
+          flex: 1,
+          gap: space[8],
+          padding: space[12],
+          minWidth: 0,
+          cursor: "pointer",
+        }}
+      >
+        <View
+          style={{
+            ...row,
+            gap: space[8],
+            paddingRight: props.menu ? control.sm + space[4] : 0,
+          }}
+        >
+          {props.leading}
+          <View style={{ flex: 1, minWidth: 0, gap: space[2] }}>
+            <Label
+              weight={weight.strong}
+              tone={props.titleTone ?? "ink"}
+              lines={1}
+            >
+              {props.title}
+            </Label>
+            <StatusLine status={props.status} />
+          </View>
+          <If when={!props.menu}>
+            <Icon name="right" size={icon.sm} tone="muted" />
+          </If>
+        </View>
+        {props.meta}
+      </View>
+      <If when={props.menu}>
+        <View style={{ position: "absolute", right: space[8], top: space[8] }}>
+          <ActionMenu
+            label={props.menuLabel ?? props.title}
+            triggerStyle={{
+              minWidth: control.sm,
+              width: control.sm,
+              height: control.sm,
+              paddingHorizontal: 0,
+            }}
+          >
+            {props.menu}
+          </ActionMenu>
+        </View>
+      </If>
+    </Card>
   );
 }

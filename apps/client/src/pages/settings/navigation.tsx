@@ -1,15 +1,23 @@
 import type { SettingsSection, useSettingsOverview } from "./overview";
 import { View } from "nsh";
-import { colors, grow, Icon, Label, row, SmoothScroll } from "../../components";
+import {
+  colors,
+  focusRing,
+  grow,
+  Icon,
+  Label,
+  row,
+  SmoothScroll,
+} from "../../components";
 import { StatusDot } from "../../components/status-dot";
-import { border, icon, space, weight } from "../../components/tokens";
+import { border, icon, radius, space, weight } from "../../components/tokens";
 
 import { useText } from "../../i18n";
 import { sections } from "./overview";
 
 /** Settings' section list: its column off phones and a row. */
 const navWidth = 192;
-const navRow = 32;
+const navRow = 36;
 const phoneNavRow = 48;
 export function SettingsNavigation(props: {
   current?: SettingsSection;
@@ -35,17 +43,18 @@ export function SettingsNavigation(props: {
           : {
               width: navWidth,
               flexShrink: 0,
-              borderRightWidth: 1,
+              borderRightWidth: border.hair,
               borderColor: c().border,
               backgroundColor: c().surface,
             }
       }
       scrollbar={false}
+      contentStyle={{ flexDirection: "column", alignItems: "stretch" }}
     >
       <View
         style={{
-          paddingVertical: props.phone ? 0 : space[4],
-          gap: 0,
+          padding: props.phone ? space[12] : space[8],
+          gap: space[4],
         }}
       >
         <Each of={sections}>
@@ -55,24 +64,17 @@ export function SettingsNavigation(props: {
               <View
                 role="button"
                 accessibilityLabel={text(item()[2])}
+                accessibilityState={{ selected: active() }}
                 onPress={() => props.onSelect(item()[0])}
                 hoverStyle={{ backgroundColor: c().selected }}
+                focusVisibleStyle={focusRing(c(), "inset")}
                 style={{
                   ...row,
                   height: props.phone ? phoneNavRow : navRow,
-                  paddingLeft: props.phone
-                    ? space[16]
-                    : active()
-                      ? space[12] - border.thick
-                      : space[12],
-                  paddingRight: props.phone ? space[16] : space[12],
+                  paddingHorizontal: space[8],
                   gap: props.phone ? space[12] : space[8],
-                  borderLeftWidth: !props.phone && active() ? border.thick : 0,
-                  borderLeftColor:
-                    !props.phone && active() ? c().blue : "transparent",
-                  borderBottomWidth: props.phone ? 1 : 0,
-                  borderColor: c().border,
-                  backgroundColor: active() ? c().selected : "transparent",
+                  borderRadius: radius.lg,
+                  backgroundColor: active() ? c().blueFill : "transparent",
                   cursor: "pointer",
                 }}
               >
@@ -85,6 +87,8 @@ export function SettingsNavigation(props: {
                     !props.phone && active() ? weight.strong : weight.regular
                   }
                   tone={props.phone || active() ? "ink" : "mutedInk"}
+                  lines={1}
+                  style={{ minWidth: 0, flexShrink: 1 }}
                 >
                   {text(item()[2])}
                 </Label>

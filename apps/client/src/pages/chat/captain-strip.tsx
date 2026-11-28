@@ -5,7 +5,7 @@ import type {
 import { View } from "nsh";
 import { colors, focusRing, Label, row } from "../../components";
 import { StatusDot } from "../../components/status-dot";
-import { opacity, radius, space, weight } from "../../components/tokens";
+import { border, control, space, weight } from "../../components/tokens";
 import { uiText } from "../../i18n";
 import { useHost } from "../../services/host";
 import { isActiveRunStatus } from "../tasks/run-log";
@@ -75,10 +75,10 @@ export function CaptainStrip(props: {
         style={{
           ...row,
           flexWrap: "wrap",
-          gap: space[8],
+          gap: space[4],
           paddingHorizontal: props.phone ? space[12] : space[16],
-          paddingVertical: space[8],
-          borderBottomWidth: 1,
+          paddingVertical: space[4],
+          borderBottomWidth: border.hair,
           borderColor: c().border,
           backgroundColor: c().surface,
           flexShrink: 0,
@@ -87,7 +87,7 @@ export function CaptainStrip(props: {
         <If when={counts().pending > 0}>
           <StripChip
             dot={c().warning}
-            fill={c().warningFill}
+            phone={props.phone}
             tone="warningInk"
             label={uiText("captainChipPending", { count: counts().pending })}
             onPress={() => props.onOpenSection("pending")}
@@ -96,7 +96,7 @@ export function CaptainStrip(props: {
         <If when={counts().blocked > 0}>
           <StripChip
             dot={c().red}
-            fill={c().redFill}
+            phone={props.phone}
             tone="red"
             label={uiText("captainChipBlocked", { count: counts().blocked })}
             onPress={() => props.onOpenSection("activity")}
@@ -105,7 +105,7 @@ export function CaptainStrip(props: {
         <If when={counts().review > 0}>
           <StripChip
             dot={c().warning}
-            fill={c().warningFill}
+            phone={props.phone}
             tone="warningInk"
             label={uiText("captainChipReview", { count: counts().review })}
             onPress={() => props.onOpenSection("activity")}
@@ -114,7 +114,7 @@ export function CaptainStrip(props: {
         <If when={counts().active > 0}>
           <StripChip
             dot={c().blue}
-            fill={c().blueFill}
+            phone={props.phone}
             tone="blue"
             label={uiText("captainChipActive", { count: counts().active })}
             onPress={() => props.onOpenSection("activity")}
@@ -127,7 +127,7 @@ export function CaptainStrip(props: {
 
 function StripChip(props: {
   dot: string;
-  fill: string;
+  phone: boolean;
   tone: "blue" | "warningInk" | "red";
   label: string;
   onPress: () => void;
@@ -138,17 +138,13 @@ function StripChip(props: {
       role="button"
       accessibilityLabel={props.label}
       onPress={props.onPress}
-      hoverStyle={{ opacity: opacity.muted }}
-      focusVisibleStyle={focusRing(c())}
+      hoverStyle={{ backgroundColor: c().selected }}
+      focusVisibleStyle={focusRing(c(), "inset")}
       style={{
         ...row,
-        gap: space[4],
+        gap: space[8],
         paddingHorizontal: space[8],
-        paddingVertical: space[2],
-        borderRadius: radius.sm,
-        borderWidth: 1,
-        borderColor: c().border,
-        backgroundColor: props.fill,
+        minHeight: props.phone ? control.touch : control.md,
         cursor: "pointer",
       }}
     >

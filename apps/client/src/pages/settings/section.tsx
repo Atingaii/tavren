@@ -293,6 +293,7 @@ export function LetterBox(props: {
   name: string;
   size?: number;
   logo?: string | undefined;
+  filled?: boolean;
 }) {
   const c = colors();
   const size = () => props.size ?? 24;
@@ -304,9 +305,10 @@ export function LetterBox(props: {
         flexShrink: 0,
         alignItems: "center",
         justifyContent: "center",
-        borderRadius: radius.sm,
+        borderRadius: props.filled ? radius.lg : radius.sm,
         borderWidth: 1,
-        borderColor: c().strong,
+        borderColor: props.filled ? c().border : c().strong,
+        backgroundColor: props.filled ? c().selected : undefined,
       }}
     >
       <If

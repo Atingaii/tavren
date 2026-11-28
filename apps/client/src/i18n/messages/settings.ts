@@ -443,6 +443,8 @@ export const settingsMessages = {
     "{{name}} 重新上线后，它的外部智能体会列在这里。",
   ],
   noModelSources: ["No model sources yet", "还没有模型来源"],
+  modelSourcesSearch: ["Search model sources", "搜索模型来源"],
+  modelSourcesNoMatches: ["No matching sources", "没有匹配的模型来源"],
   noModelSourcesHint: [
     "Add one so agents have a model to run on.",
     "添加一个来源，智能体才有模型可用。",

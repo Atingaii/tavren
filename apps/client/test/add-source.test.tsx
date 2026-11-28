@@ -10,6 +10,7 @@ const sizes = [
   [1440, 900],
   [1024, 768],
   [390, 844],
+  [320, 760],
 ] as const;
 
 async function settings(width = 1440, height = 900, ending = "") {
@@ -34,6 +35,28 @@ async function addSource(app: App, source: string) {
   await app.press("label:Add source");
   await app.press(`label:${source}`);
 }
+
+test("catalog filters sources and Enter opens the single match without starting login", async () => {
+  const app = await settings();
+  await app.press("label:Add a model source");
+  await app.waitFor("id:model-source-catalog");
+  const codex = app.layout("id:model-source-option-codex")!;
+  const grok = app.layout("id:model-source-option-xai")!;
+  expect(codex.y).toBe(grok.y);
+  expect(codex.x + codex.width).toBeLessThan(grok.x);
+  await app.press("label:Custom");
+  expect(app.shows("id:model-source-option-codex")).toBe(false);
+  expect(app.shows("id:model-source-option-local")).toBe(true);
+  await app.type("label:Search model sources", "codex");
+  await app.waitFor("text:No matching sources");
+  await app.press("label:Clear filters");
+  await app.type("label:Search model sources", "chatgpt");
+  expect(app.shows("id:model-source-option-codex")).toBe(true);
+  expect(app.shows("id:model-source-option-xai")).toBe(false);
+  await app.keyboard.press("enter");
+  await app.waitFor("label:Use signed-in runtime");
+  expect(called(app, "llm.loginStart")).toEqual([]);
+});
 
 for (const [width, height] of sizes) {
   test(`a key source at ${width}: key, models, saved with the ticked ones`, async () => {
@@ -141,7 +164,6 @@ test("local models start at Ollama's address and are named for it", async () => 
 for (const [width, height] of sizes) {
   test(`a subscription at ${width}: explicit Codex choice gates loginStart, then polls until approved`, async () => {
     const app = await settings(width, height, "approve");
-    const backs = app.count("label:Back");
     await addSource(app, "Codex");
     // Selecting Codex must never trigger implicit OAuth loginStart before the user chooses.
     expect(called(app, "llm.loginStart")).toEqual([]);
@@ -155,7 +177,7 @@ for (const [width, height] of sizes) {
     expect(called(app, "llm.loginPoll").length).toBeGreaterThan(0);
     expect(app.texts()).toContain("GPT-5.4 mini");
     // Nothing to go back to: the account is linked.
-    expect(app.count("label:Back")).toBe(backs);
+    expect(app.shows("label:Back")).toBe(false);
     await app.press("label:Done");
     expect(app.shows("text:Codex is connected, with 2 models.")).toBe(false);
     expect(called(app, "llm.loginCancel")).toEqual([]);

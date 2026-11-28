@@ -161,9 +161,8 @@ export function NavItem(props: {
 }
 
 /**
- * Narrower desktop Session & Project Navigator beside the active pane.
- * Primary workspace tabs (Captain, Requirements, Tasks, Knowledge) and Settings live in
- * `DesktopWorkspaceBar` so nothing is duplicated across two nav surfaces.
+ * Optional desktop navigator for the project tree, group chats, and operations.
+ * Primary destinations stay on the workspace rail.
  */
 export function DesktopSidebar(
   props: Navigation &
@@ -287,20 +286,12 @@ export function DesktopSidebar(
           backgroundColor: c().surface,
         }}
       >
-        <ChatList
-          layout="desktop"
-          collapsed={false}
-          selected={props.selected}
-          onConversation={props.onConversation}
-          onCreate={props.onCreate}
-          onArchived={props.onArchived}
-        />
         <If when={projects().length > 0}>
           <View
             testID="sidebar-projects"
             style={{
               flexShrink: 0,
-              borderTopWidth: 1,
+              borderBottomWidth: border.hair,
               borderColor: c().border,
             }}
           >
@@ -555,6 +546,14 @@ export function DesktopSidebar(
             </If>
           </View>
         </If>
+        <ChatList
+          layout="desktop"
+          collapsed={false}
+          selected={props.selected}
+          onConversation={props.onConversation}
+          onCreate={props.onCreate}
+          onArchived={props.onArchived}
+        />
         <View
           style={{
             flexShrink: 0,

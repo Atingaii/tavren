@@ -9,19 +9,27 @@ import type {
 } from "@eta/client-contracts";
 import type { JSX } from "nsh";
 import type { RuntimeListing } from "../runtimes/listing";
-import type { SourcePreset } from "./add-source-model";
+import type { SOURCE_GROUPS, SourcePreset } from "./add-source-model";
 import { modelSource } from "@eta/client-contracts";
-import { cleanup, effect, openUrl, signal, untracked, View } from "nsh";
+import {
+  cleanup,
+  computed,
+  effect,
+  openUrl,
+  signal,
+  untracked,
+  View,
+} from "nsh";
 import {
   ActionItem,
   ActionMenu,
   Button,
   colors,
-  dialogWidth,
   Field,
+  focusRing,
   Fonts,
   grow,
-  Header,
+  Icon,
   Label,
   Modal,
   monoFontFamily,
@@ -41,9 +49,9 @@ import {
 } from "../../../components/tokens";
 import { uiText } from "../../../i18n";
 import { useHost } from "../../../services/host";
-import { Badge, CopyButton } from "../../../ui";
+import { Badge, CopyButton, SearchField } from "../../../ui";
 import { reachable } from "../runtimes/listing";
-import { EntityRow, LetterBox, SectionHeader } from "../section";
+import { LetterBox } from "../section";
 import {
   abilityTags,
   connectorHint,
@@ -58,7 +66,6 @@ import {
   protocolName,
   recommended,
   saveErrorText,
-  SOURCE_GROUPS,
   sourcePresets,
   uniqueId,
   unsupportedReason,
@@ -66,13 +73,14 @@ import {
 } from "./add-source-model";
 import { logoKey, useSourceLogos } from "./logos";
 
-/** The dialog: a sheet's height on phones, its height elsewhere at most, and a step's least. */
 const phoneSheetHeight = 712;
-const dialogMaxHeight = "92%";
-const stepMinHeight = 200;
-/** The step bar, a preset group's heading on phones. */
-const stepsHeight = 36;
-const phoneGroupRow = 20;
+const catalogWidth = 712;
+const catalogHeight = 584;
+const setupHeight = 540;
+const dialogMaxHeight = "88%";
+const providerTileHeight = 60;
+const providerTileLogo = 32;
+
 /** The protocol menu, a model's state column, the model search. */
 const protocolWidth = 224;
 const stateWidth = 96;
@@ -155,8 +163,11 @@ export function AddSource(props: {
       custom() === undefined
     );
   };
-  const title = () =>
-    step() === 0 || preset() === undefined ? uiText("addModelSource") : name();
+  const title = () => {
+    const current = preset();
+    if (step() === 0 || current === undefined) return uiText("addModelSource");
+    return step() === 1 ? presetName(current, connectors()) : name();
+  };
 
   function pick(next: SourcePreset) {
     preset.set(next);
@@ -252,242 +263,228 @@ export function AddSource(props: {
   return (
     <Modal
       title={title()}
-      width={dialogWidth.lg}
-      height={props.phone ? phoneSheetHeight : undefined}
+      width={catalogWidth}
+      height={
+        props.phone
+          ? phoneSheetHeight
+          : step() === 0
+            ? catalogHeight
+            : setupHeight
+      }
       phone={props.phone}
       sheet={props.phone}
       plainSheetHeader={props.phone}
-      hideHeader={!props.phone}
+      hideHeader
+      modalFocus
       overPhoneNavigation
       blurBackdrop={false}
       dismissible={!busy()}
-      panelStyle={props.phone ? undefined : { maxHeight: dialogMaxHeight }}
+      panelStyle={
+        props.phone
+          ? { backgroundColor: c().surface }
+          : { maxHeight: dialogMaxHeight, backgroundColor: c().surface }
+      }
       onClose={props.onClose}
     >
-      <If when={!props.phone}>
-        {/* The design's dialog header: 16/400/24 title at 16, a bare 16px X ending 12 from the edge. */}
-        <Header
-          title={title()}
-          layout="desktop"
-          dialog
-          inset={space[16]}
-          end={space[12]}
-        >
-          <View style={grow} />
-          <CloseButton
-            size={control.sm}
-            iconSize={icon.md}
-            style={{ paddingHorizontal: 0 }}
-            disabled={busy()}
-            onPress={props.onClose}
-          />
-        </Header>
-      </If>
+      <SourceHeader
+        title={title()}
+        step={step()}
+        phone={props.phone}
+        busy={busy()}
+        onClose={props.onClose}
+      />
       <If
-        when={props.phone}
+        when={step() === 0}
         else={
-          <SectionHeader
-            title={
-              step() === 0
-                ? uiText("sourceStepSource")
-                : step() === 1
-                  ? uiText("sourceStepConnect")
-                  : uiText("sourceStepModels")
-            }
-            count={uiText("sourceStep", { step: step() + 1 })}
-            description={
-              step() === 0
-                ? uiText("pickWhereTheModelsComeFrom")
-                : step() === 1
-                  ? connector()?.id === "codex"
-                    ? uiText("addSourceCodexChoiceHint")
-                    : connector()?.flow === "oauth_device"
-                      ? uiText("addSourceSignInHint")
-                      : uiText("addSourceConnectHint")
-                  : connector()
-                    ? uiText("addSourceAccountHint")
-                    : uiText("addSourceModelsHint")
-            }
-          />
-        }
-      >
-        <SourceSteps step={step()} />
-      </If>
-      {/* One scroll per step, so a step opens at its top whatever the last one was scrolled to. */}
-      <Each of={[step()]} key={(current) => String(current)}>
-        {() => (
-          <SmoothScroll
-            style={
-              props.phone ? grow : { flexShrink: 1, minHeight: stepMinHeight }
-            }
-          >
-            <If when={step() === 0 || preset() === undefined}>
-              <PresetList phone={props.phone} onPick={pick} />
-            </If>
-            <If when={step() === 1 ? connector() : undefined}>
-              {(account) => (
-                <If
-                  when={account().flow === "api_key"}
-                  else={
-                    <DeviceLogin
-                      connector={account()}
-                      runtimes={props.runtimes}
-                      onRuntimes={props.onRuntimes}
-                      onDone={() => step.set(2)}
-                    />
-                  }
-                >
-                  <GatewayKeyForm
-                    connector={account()}
-                    phone={props.phone}
-                    onPendingChange={connecting.set}
-                    bind={(submit) => {
-                      gatewaySubmit = submit;
-                    }}
-                    onDone={() => step.set(2)}
-                  />
-                </If>
-              )}
-            </If>
-            <If when={step() === 1 && preset() && !connector()}>
-              <View
-                style={{
-                  paddingHorizontal: space[16],
-                  paddingVertical: space[16],
-                  gap: space[12],
+          // Each step opens at its top regardless of the previous scroll position.
+          <Each of={[step()]} key={(current) => current}>
+            {() => (
+              <SmoothScroll
+                style={{ ...grow, backgroundColor: c().canvas }}
+                contentStyle={{
+                  flexDirection: "column",
+                  alignItems: "stretch",
                 }}
               >
-                <If when={custom() !== undefined}>
-                  <FieldBlock label={uiText("addSourceUrl")}>
-                    <Field
-                      label={uiText("addSourceUrl")}
-                      value={baseUrl()}
-                      placeholder="https://…/v1"
-                      onChange={(value) => {
-                        baseUrl.set(value);
-                        error.set(undefined);
-                      }}
-                      onSubmit={() => void connect()}
-                      style={{ fontFamily: monoFontFamily(Fonts()()) }}
-                    />
-                  </FieldBlock>
-                </If>
-                <If when={custom() === "endpoint"}>
-                  <FieldBlock label={uiText("addSourceProtocol")}>
-                    <View style={{ ...row, width: protocolWidth }}>
-                      <ActionMenu
-                        label={uiText("addSourceProtocol")}
-                        value={protocolName(kind())}
-                        triggerStyle={{ width: protocolWidth }}
-                      >
-                        <Each
-                          of={
-                            ["openai-compatible", "openai-responses"] as const
-                          }
-                        >
-                          {(choice) => (
-                            <ActionItem
-                              label={protocolName(choice())}
-                              checked={kind() === choice()}
-                              onSelect={() => kind.set(choice())}
-                            />
-                          )}
-                        </Each>
-                      </ActionMenu>
-                    </View>
-                  </FieldBlock>
-                </If>
-                <FieldBlock
-                  label={
-                    custom() === undefined
-                      ? uiText("addSourceKeyLabel", { name: name() })
-                      : uiText("addSourceKeyOptional")
-                  }
-                >
-                  <Field
-                    label={
-                      custom() === undefined
-                        ? uiText("addSourceKeyLabel", { name: name() })
-                        : uiText("addSourceKeyOptional")
-                    }
-                    value={apiKey()}
-                    masked
-                    onChange={(value) => {
-                      apiKey.set(value);
-                      error.set(undefined);
-                    }}
-                    onSubmit={() => void connect()}
-                    style={error() ? { borderColor: c().ink } : undefined}
-                  />
-                  <If when={modelSource(kind())?.keysUrl}>
-                    {(url) => (
-                      <LinkText
-                        text={keyLinkText(kind())}
-                        onPress={() => void host.action(() => openUrl(url()))}
+                <If when={step() === 1 ? connector() : undefined}>
+                  {(account) => (
+                    <If
+                      when={account().flow === "api_key"}
+                      else={
+                        <DeviceLogin
+                          connector={account()}
+                          phone={props.phone}
+                          runtimes={props.runtimes}
+                          onRuntimes={props.onRuntimes}
+                          onDone={() => step.set(2)}
+                        />
+                      }
+                    >
+                      <GatewayKeyForm
+                        connector={account()}
+                        phone={props.phone}
+                        onPendingChange={connecting.set}
+                        bind={(submit) => {
+                          gatewaySubmit = submit;
+                        }}
+                        onDone={() => step.set(2)}
                       />
-                    )}
-                  </If>
-                  <If when={keyNote(kind())}>
-                    {(note) => (
-                      <Label variant="small" tone="muted">
-                        {note()}
-                      </Label>
-                    )}
-                  </If>
-                </FieldBlock>
-                <If when={error()}>{(text) => <Alert text={text()} />}</If>
-              </View>
-            </If>
-            <If when={step() === 2 ? connector() : undefined}>
-              {(account) => <AccountReady connector={account()} />}
-            </If>
-            <If when={step() === 2 && !connector() ? listing() : undefined}>
-              {(list) => (
-                <ModelPicker
-                  listing={list()}
-                  phone={props.phone}
-                  selected={selected()}
-                  onToggle={(id, on) => {
-                    const next = new Set(selected());
-                    if (on) next.add(id);
-                    else next.delete(id);
-                    selected.set(next);
-                  }}
-                />
-              )}
-            </If>
-            <If when={step() === 2 ? error() : undefined}>
-              {(text) => (
-                <View
-                  style={{
-                    paddingHorizontal: space[16],
-                    paddingBottom: space[12],
-                  }}
-                >
-                  <Alert text={text()} />
-                </View>
-              )}
-            </If>
-          </SmoothScroll>
-        )}
-      </Each>
+                    </If>
+                  )}
+                </If>
+                <If when={step() === 1 && preset() && !connector()}>
+                  <View
+                    style={{
+                      margin: props.phone ? space[12] : space[24],
+                      paddingHorizontal: space[16],
+                      paddingVertical: space[16],
+                      gap: space[12],
+                      borderRadius: radius.lg,
+                      borderWidth: border.hair,
+                      borderColor: c().border,
+                      backgroundColor: c().surface,
+                    }}
+                  >
+                    <If when={custom() !== undefined}>
+                      <FieldBlock label={uiText("addSourceUrl")}>
+                        <Field
+                          label={uiText("addSourceUrl")}
+                          value={baseUrl()}
+                          placeholder="https://…/v1"
+                          onChange={(value) => {
+                            baseUrl.set(value);
+                            error.set(undefined);
+                          }}
+                          onSubmit={() => void connect()}
+                          style={{ fontFamily: monoFontFamily(Fonts()()) }}
+                        />
+                      </FieldBlock>
+                    </If>
+                    <If when={custom() === "endpoint"}>
+                      <FieldBlock label={uiText("addSourceProtocol")}>
+                        <View style={{ ...row, width: protocolWidth }}>
+                          <ActionMenu
+                            label={uiText("addSourceProtocol")}
+                            value={protocolName(kind())}
+                            triggerStyle={{ width: protocolWidth }}
+                          >
+                            <Each
+                              of={
+                                [
+                                  "openai-compatible",
+                                  "openai-responses",
+                                ] as const
+                              }
+                            >
+                              {(choice) => (
+                                <ActionItem
+                                  label={protocolName(choice())}
+                                  checked={kind() === choice()}
+                                  onSelect={() => kind.set(choice())}
+                                />
+                              )}
+                            </Each>
+                          </ActionMenu>
+                        </View>
+                      </FieldBlock>
+                    </If>
+                    <FieldBlock
+                      label={
+                        custom() === undefined
+                          ? uiText("addSourceKeyLabel", { name: name() })
+                          : uiText("addSourceKeyOptional")
+                      }
+                    >
+                      <Field
+                        label={
+                          custom() === undefined
+                            ? uiText("addSourceKeyLabel", { name: name() })
+                            : uiText("addSourceKeyOptional")
+                        }
+                        value={apiKey()}
+                        masked
+                        onChange={(value) => {
+                          apiKey.set(value);
+                          error.set(undefined);
+                        }}
+                        onSubmit={() => void connect()}
+                        style={error() ? { borderColor: c().red } : undefined}
+                      />
+                      <If when={modelSource(kind())?.keysUrl}>
+                        {(url) => (
+                          <LinkText
+                            text={keyLinkText(kind())}
+                            onPress={() =>
+                              void host.action(() => openUrl(url()))
+                            }
+                          />
+                        )}
+                      </If>
+                      <If when={keyNote(kind())}>
+                        {(note) => (
+                          <Label variant="small" tone="muted">
+                            {note()}
+                          </Label>
+                        )}
+                      </If>
+                    </FieldBlock>
+                    <If when={error()}>{(text) => <Alert text={text()} />}</If>
+                  </View>
+                </If>
+                <If when={step() === 2 ? connector() : undefined}>
+                  {(account) => <AccountReady connector={account()} />}
+                </If>
+                <If when={step() === 2 && !connector() ? listing() : undefined}>
+                  {(list) => (
+                    <ModelPicker
+                      listing={list()}
+                      phone={props.phone}
+                      selected={selected()}
+                      onToggle={(id, on) => {
+                        const next = new Set(selected());
+                        if (on) next.add(id);
+                        else next.delete(id);
+                        selected.set(next);
+                      }}
+                    />
+                  )}
+                </If>
+                <If when={step() === 2 ? error() : undefined}>
+                  {(text) => (
+                    <View
+                      style={{
+                        paddingHorizontal: space[16],
+                        paddingBottom: space[12],
+                      }}
+                    >
+                      <Alert text={text()} />
+                    </View>
+                  )}
+                </If>
+              </SmoothScroll>
+            )}
+          </Each>
+        }
+      >
+        <PresetList phone={props.phone} onPick={pick} />
+      </If>
       <View
         style={{
           ...row,
           flexShrink: 0,
           justifyContent: "space-between",
           gap: space[8],
-          paddingHorizontal: space[16],
-          paddingTop: props.phone ? space[8] : space[12],
-          paddingBottom: props.phone ? space[8] : space[12],
-          borderTopWidth: 1,
+          paddingHorizontal: props.phone ? space[16] : space[24],
+          paddingVertical: space[8],
+          borderTopWidth: border.hair,
           borderColor: c().border,
+          backgroundColor: c().surface,
         }}
       >
         <Button
           label={uiText("cancel")}
           tone="ghost"
-          size={props.phone ? control.lg : undefined}
+          size={props.phone ? control.touch : control.lg}
           disabled={busy()}
           onPress={props.onClose}
         />
@@ -495,7 +492,7 @@ export function AddSource(props: {
           <If when={showBack()}>
             <Button
               label={uiText("addSourceBack")}
-              size={props.phone ? control.lg : undefined}
+              size={props.phone ? control.touch : control.lg}
               style={{ paddingHorizontal: props.phone ? space[16] : space[12] }}
               disabled={busy()}
               onPress={back}
@@ -505,7 +502,7 @@ export function AddSource(props: {
             <Button
               label={uiText("addSourceConnect")}
               tone="primary"
-              size={props.phone ? control.lg : undefined}
+              size={props.phone ? control.touch : control.lg}
               style={{ paddingHorizontal: props.phone ? space[16] : space[12] }}
               disabled={
                 (keyRequired() && apiKey().trim().length === 0) ||
@@ -519,7 +516,7 @@ export function AddSource(props: {
             <Button
               label={uiText("addSourceConnect")}
               tone="primary"
-              size={props.phone ? control.lg : undefined}
+              size={props.phone ? control.touch : control.lg}
               style={{ paddingHorizontal: props.phone ? space[16] : space[12] }}
               busy={connecting()}
               onPress={() => gatewaySubmit?.()}
@@ -529,7 +526,7 @@ export function AddSource(props: {
             <Button
               label={uiText("addSourceDone")}
               tone="primary"
-              size={props.phone ? control.lg : undefined}
+              size={props.phone ? control.touch : control.lg}
               style={{ paddingHorizontal: props.phone ? space[16] : space[12] }}
               disabled={!connector() && selected().size === 0}
               busy={!connector() && saving()}
@@ -542,80 +539,159 @@ export function AddSource(props: {
   );
 }
 
-/** The phone's steps of adding a source, the current one underlined. */
-function SourceSteps(props: { step: number }) {
+function SourceHeader(props: {
+  title: string;
+  step: number;
+  phone: boolean;
+  busy: boolean;
+  onClose: () => void;
+}) {
   const c = colors();
-  const steps = () => [
+  const stepLabels = () => [
     uiText("sourceStepSource"),
     uiText("sourceStepConnect"),
     uiText("sourceStepModels"),
   ];
+
   return (
     <View
       style={{
-        ...row,
-        height: stepsHeight,
+        flexDirection: "column",
+        gap: space[8],
         flexShrink: 0,
-        alignItems: "stretch",
-        borderBottomWidth: 1,
-        borderColor: c().border,
+        paddingHorizontal: props.phone ? space[16] : space[24],
+        paddingTop: props.phone ? 0 : space[16],
+        paddingBottom: space[12],
       }}
     >
-      <Each of={steps()}>
-        {(label, index) => (
+      <View style={{ ...row, gap: space[12], justifyContent: "space-between" }}>
+        <View style={{ ...row, gap: space[12], flex: 1, minWidth: 0 }}>
           <View
             style={{
-              flex: 1,
+              width: space[40],
+              height: space[40],
+              borderRadius: radius.lg,
+              backgroundColor: c().blueFill,
               alignItems: "center",
               justifyContent: "center",
-              borderBottomWidth: index() === props.step ? border.thick : 0,
-              borderColor: c().ink,
+              flexShrink: 0,
             }}
           >
-            <Label
-              variant="small"
-              weight={index() === props.step ? weight.strong : weight.regular}
-              tone={index() === props.step ? "ink" : "mutedInk"}
-            >
-              {index() < props.step
-                ? `✓ ${label()}`
-                : `${index() + 1} ${label()}`}
-            </Label>
+            <Icon name="cpu" size={icon.lg} tone="blue" />
           </View>
-        )}
-      </Each>
+          <Label variant="subtitle" weight={weight.strong} lines={1}>
+            {props.title}
+          </Label>
+        </View>
+        <CloseButton
+          size={props.phone ? control.touch : control.lg}
+          iconSize={icon.md}
+          disabled={props.busy}
+          onPress={props.onClose}
+        />
+      </View>
+      <View
+        accessibilityLabel={uiText("sourceStep", { step: props.step + 1 })}
+        style={{ ...row, gap: space[8], flexWrap: "wrap" }}
+      >
+        <Each of={stepLabels()}>
+          {(label, index) => (
+            <View
+              style={{
+                ...row,
+                minHeight: control.sm,
+                gap: space[4],
+                paddingHorizontal: space[8],
+                borderRadius: radius.lg,
+                backgroundColor:
+                  index() === props.step ? c().blueFill : "transparent",
+              }}
+            >
+              <If when={index() < props.step}>
+                <Icon name="check" size={icon.sm} tone="blue" />
+              </If>
+              <Label
+                variant="caption"
+                tone={index() === props.step ? "blue" : "muted"}
+                weight={index() === props.step ? weight.strong : weight.regular}
+              >
+                {label()}
+              </Label>
+            </View>
+          )}
+        </Each>
+      </View>
     </View>
   );
 }
 
-/** Available model sources, grouped by subscription, provider API keys, and custom endpoints. */
+type SourceGroup = (typeof SOURCE_GROUPS)[number];
+const catalogGroups: readonly SourceGroup[] = ["subscription", "custom", "key"];
+
+function sourceGroupTitle(group: SourceGroup) {
+  if (group === "subscription") return uiText("subscriptions");
+  if (group === "key") return uiText("providerApiKeys");
+  return uiText("custom");
+}
+
 function PresetList(props: {
   phone: boolean;
   onPick: (preset: SourcePreset) => void;
 }) {
   const host = useHost();
+  const c = colors();
   const logo = useSourceLogos();
+  const query = signal("");
+  const category = signal<SourceGroup | "all">("all");
   const connectors = () =>
     host.section<LlmAccounts>("llm", "accounts")?.connectors ?? [];
-  const offered = () =>
-    sourcePresets().filter(
+  const presets = sourcePresets();
+  const offered = computed(() =>
+    presets.filter(
       (preset) =>
         !("connector" in preset) ||
         connectors().some((connector) => connector.id === preset.connector),
-    );
-  const groupTitle = (group: (typeof SOURCE_GROUPS)[number]) =>
-    group === "subscription"
-      ? uiText("subscriptions")
-      : group === "key"
-        ? uiText("providerApiKeys")
-        : uiText("custom");
-  const presetMeta = (preset: SourcePreset) => {
-    if ("connector" in preset) return undefined;
-    if (preset.custom === "local") return uiText("localModelsHint");
-    if (preset.custom === "endpoint" && !props.phone)
-      return uiText("openaiCompatibleHint");
-    return undefined;
+    ),
+  );
+  const detail = (preset: SourcePreset) => {
+    if ("custom" in preset) {
+      if (preset.custom === "local") return uiText("localModelsHint");
+      if (preset.custom === "endpoint") return uiText("addSourceEndpointMeta");
+    }
+    if (preset.id === "codex") return uiText("addSourceCodexMeta");
+    return "connector" in preset
+      ? preset.group === "key"
+        ? uiText("addSourceKeyMeta")
+        : uiText("addSourceAccountMeta")
+      : endpointName(preset.baseUrl, false);
   };
+  const results = computed(() => {
+    const terms = query().trim().toLowerCase().split(/\s+/);
+    return offered().filter((preset) => {
+      if (category() !== "all" && preset.group !== category()) return false;
+      const content = [
+        presetName(preset, connectors()),
+        preset.id,
+        detail(preset),
+        sourceGroupTitle(preset.group),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return terms.every((term) => content.includes(term));
+    });
+  });
+  const sections = computed(() =>
+    catalogGroups.flatMap((group) => {
+      const items = results().filter((preset) => preset.group === group);
+      if (items.length === 0) return [];
+      const columns = props.phone ? 1 : 2;
+      const rows = Array.from(
+        { length: Math.ceil(items.length / columns) },
+        (_, index) => items.slice(index * columns, (index + 1) * columns),
+      );
+      return [{ group, rows }];
+    }),
+  );
   const logoOf = (preset: SourcePreset) =>
     "connector" in preset
       ? logo(logoKey.connector(preset.connector))
@@ -624,37 +700,184 @@ function PresetList(props: {
         : preset.custom === undefined
           ? logo(logoKey.kind(preset.kind))
           : undefined;
+
   return (
-    <Each of={[...SOURCE_GROUPS]}>
-      {(group) => (
-        <If when={offered().some((preset) => preset.group === group())}>
-          <SectionHeader
-            title={groupTitle(group())}
-            rowHeight={props.phone ? phoneGroupRow : undefined}
-          />
-          <Each
-            of={offered().filter((preset) => preset.group === group())}
-            key={(preset) => preset.id}
-          >
-            {(preset) => (
-              <EntityRow
-                title={presetName(preset(), connectors())}
-                leading={
-                  <LetterBox
-                    name={presetName(preset(), connectors())}
-                    logo={logoOf(preset())}
-                  />
-                }
-                meta={presetMeta(preset())}
-                lane={false}
-                caret={!props.phone}
-                onPress={() => props.onPick(preset())}
-              />
-            )}
+    <View
+      testID="model-source-catalog"
+      style={{ ...grow, flexDirection: "column", backgroundColor: c().canvas }}
+    >
+      <View
+        style={{
+          paddingHorizontal: props.phone ? space[16] : space[24],
+          paddingTop: space[12],
+          paddingBottom: space[8],
+          gap: space[8],
+          flexShrink: 0,
+          borderTopWidth: border.hair,
+          borderBottomWidth: border.hair,
+          borderColor: c().border,
+        }}
+      >
+        <SearchField
+          label={uiText("addSourceFindSource")}
+          value={query()}
+          inputStyle={{
+            height: props.phone ? control.touch : space[40],
+            borderRadius: radius.lg,
+            backgroundColor: c().surface,
+          }}
+          onChange={query.set}
+          onSubmit={() => {
+            const options = results();
+            if (options.length === 1) props.onPick(options[0]!);
+          }}
+        />
+        <View style={{ ...row, flexWrap: "wrap", gap: space[4] }}>
+          <Each of={["all", ...catalogGroups] as const}>
+            {(group) => {
+              const label = () =>
+                group() === "all"
+                  ? uiText("addSourceAllSources")
+                  : sourceGroupTitle(group() as SourceGroup);
+              return (
+                <View
+                  role="button"
+                  accessibilityLabel={label()}
+                  accessibilityState={{ selected: category() === group() }}
+                  onPress={() => category.set(group())}
+                  focusVisibleStyle={focusRing(c())}
+                  hoverStyle={{ backgroundColor: c().selected }}
+                  style={{
+                    ...row,
+                    minHeight: props.phone ? control.touch : control.lg,
+                    paddingHorizontal: space[12],
+                    borderRadius: radius.lg,
+                    backgroundColor:
+                      category() === group() ? c().blueFill : "transparent",
+                    cursor: "pointer",
+                  }}
+                >
+                  <Label
+                    variant="small"
+                    weight={
+                      category() === group() ? weight.strong : weight.regular
+                    }
+                    tone={category() === group() ? "blue" : "mutedInk"}
+                  >
+                    {label()}
+                  </Label>
+                </View>
+              );
+            }}
           </Each>
+        </View>
+      </View>
+
+      <SmoothScroll
+        style={grow}
+        contentStyle={{
+          flexDirection: "column",
+          alignItems: "stretch",
+          paddingHorizontal: props.phone ? space[16] : space[24],
+          paddingVertical: space[12],
+          gap: space[16],
+        }}
+      >
+        <Each of={sections()} key={(section) => section.group}>
+          {(section) => (
+            <View style={{ gap: space[8], flexDirection: "column" }}>
+              <Label variant="caption" weight={weight.strong} tone="muted">
+                {sourceGroupTitle(section().group)}
+              </Label>
+              <Each of={section().rows} key={(items) => items[0]!.id}>
+                {(items) => (
+                  <View
+                    style={{ ...row, alignItems: "stretch", gap: space[8] }}
+                  >
+                    <Each of={items()} key={(preset) => preset.id}>
+                      {(preset) => (
+                        <View
+                          role="button"
+                          testID={`model-source-option-${preset().id}`}
+                          accessibilityLabel={presetName(
+                            preset(),
+                            connectors(),
+                          )}
+                          onPress={() => props.onPick(preset())}
+                          focusVisibleStyle={focusRing(c(), "inset")}
+                          hoverStyle={{
+                            backgroundColor: c().selected,
+                            borderColor: c().strong,
+                          }}
+                          style={{
+                            ...row,
+                            flex: 1,
+                            minWidth: 0,
+                            minHeight: providerTileHeight,
+                            borderRadius: radius.lg,
+                            borderWidth: border.hair,
+                            borderColor: c().border,
+                            backgroundColor: c().surface,
+                            paddingHorizontal: space[12],
+                            paddingVertical: space[8],
+                            gap: space[8],
+                            cursor: "pointer",
+                          }}
+                        >
+                          <LetterBox
+                            name={presetName(preset(), connectors())}
+                            logo={logoOf(preset())}
+                            size={providerTileLogo}
+                            filled
+                          />
+                          <View style={{ flex: 1, minWidth: 0, gap: space[2] }}>
+                            <Label
+                              variant="small"
+                              weight={weight.strong}
+                              lines={2}
+                            >
+                              {presetName(preset(), connectors())}
+                            </Label>
+                            <Label variant="caption" tone="muted" lines={1}>
+                              {detail(preset())}
+                            </Label>
+                          </View>
+                          <Icon name="arrowRight" size={icon.sm} tone="muted" />
+                        </View>
+                      )}
+                    </Each>
+                    <If when={!props.phone && items().length === 1}>
+                      <View style={{ flex: 1 }} />
+                    </If>
+                  </View>
+                )}
+              </Each>
+            </View>
+          )}
+        </Each>
+        <If when={sections().length === 0}>
+          <View
+            style={{
+              alignItems: "center",
+              gap: space[8],
+              paddingVertical: space[24],
+            }}
+          >
+            <Label variant="small" tone="muted">
+              {uiText("addSourceNoSources")}
+            </Label>
+            <Button
+              label={uiText("clearFilters")}
+              size={props.phone ? control.touch : control.lg}
+              onPress={() => {
+                query.set("");
+                category.set("all");
+              }}
+            />
+          </View>
         </If>
-      )}
-    </Each>
+      </SmoothScroll>
+    </View>
   );
 }
 
@@ -719,6 +942,7 @@ function Alert(props: { text: string }) {
  */
 function DeviceLogin(props: {
   connector: LlmConnector;
+  phone: boolean;
   runtimes?: RuntimeListing;
   onRuntimes?: () => void;
   onDone: () => void;
@@ -843,9 +1067,10 @@ function DeviceLogin(props: {
       else={
         <View
           style={{
-            paddingHorizontal: space[16],
-            paddingVertical: space[16],
+            padding: props.phone ? space[12] : space[24],
             gap: space[12],
+            flexDirection: props.phone ? "column" : "row",
+            alignItems: "stretch",
           }}
         >
           <View
@@ -856,6 +1081,8 @@ function DeviceLogin(props: {
               borderRadius: radius.md,
               borderColor: c().border,
               backgroundColor: c().surface,
+              minWidth: 0,
+              flex: props.phone ? undefined : 1,
             }}
           >
             <View style={{ ...row, flexWrap: "wrap", gap: space[8] }}>
@@ -879,7 +1106,7 @@ function DeviceLogin(props: {
               <View style={{ alignItems: "flex-start", paddingTop: space[4] }}>
                 <Button
                   label={uiText("addSourceUseNativeRuntime")}
-                  tone="plain"
+                  tone={readyNativeMachines().length > 0 ? "primary" : "plain"}
                   size={control.md}
                   end="right"
                   onPress={() => props.onRuntimes?.()}
@@ -894,7 +1121,9 @@ function DeviceLogin(props: {
               borderWidth: 1,
               borderRadius: radius.md,
               borderColor: c().border,
-              backgroundColor: c().canvas,
+              backgroundColor: c().surface,
+              minWidth: 0,
+              flex: props.phone ? undefined : 1,
             }}
           >
             <Label weight={weight.strong}>
@@ -906,7 +1135,7 @@ function DeviceLogin(props: {
             <View style={{ alignItems: "flex-start", paddingTop: space[4] }}>
               <Button
                 label={uiText("addSourceAuthorizeCaptainAccount")}
-                tone="primary"
+                tone={readyNativeMachines().length > 0 ? "plain" : "primary"}
                 size={control.md}
                 busy={starting()}
                 onPress={() => {
@@ -1228,10 +1457,13 @@ function ModelPicker(props: {
   const rowStyle = {
     ...row,
     gap: space[8],
-    paddingHorizontal: space[8],
+    minHeight: props.phone ? control.touch : space[40],
+    paddingHorizontal: space[12],
     paddingVertical: space[8],
-    borderBottomWidth: 1,
+    borderWidth: border.hair,
     borderColor: c().border,
+    borderRadius: radius.lg,
+    backgroundColor: c().surface,
   };
   return (
     <View
@@ -1253,11 +1485,11 @@ function ModelPicker(props: {
         }
       >
         <View style={{ ...row, gap: space[8] }}>
-          <Field
+          <SearchField
             label={uiText("addSourceSearch")}
-            placeholder={uiText("addSourceSearch")}
             value={search()}
             onChange={search.set}
+            inputStyle={{ height: props.phone ? control.touch : space[40] }}
             style={{
               width: props.phone ? undefined : searchWidth,
               flex: props.phone ? 1 : undefined,
@@ -1265,18 +1497,14 @@ function ModelPicker(props: {
           />
           <View style={grow} />
           <View>
-            <Label variant="small" tone="muted">
+            <Label variant="small" tone="blue" weight={weight.strong}>
               {uiText("addSourceSelected", { count: props.selected.size })}
             </Label>
           </View>
         </View>
         <View
           accessibilityLabel={uiText("sourceStepModels")}
-          style={{
-            borderWidth: 1,
-            borderColor: c().border,
-            borderBottomWidth: 0,
-          }}
+          style={{ gap: space[4], flexDirection: "column" }}
         >
           <Each of={models()} key={(model) => model.id}>
             {(model) => (

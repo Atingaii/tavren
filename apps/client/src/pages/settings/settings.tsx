@@ -24,6 +24,7 @@ import { control, icon, space } from "../../components/tokens";
 import { uiText, useText } from "../../i18n";
 import { useHost } from "../../services/host";
 import { useLoadState } from "../../services/load-status";
+import { Card } from "../../ui";
 import { AgentEditor } from "./agents/editor";
 import { Appearance } from "./appearance";
 import { ArchiveSettings } from "./archive";
@@ -83,6 +84,7 @@ export function Settings(
     { runtime: AgentRuntime; machineId: string; model?: string } | undefined
   >(undefined);
   const provider = signal<ProviderSummary | undefined>(undefined);
+  const sourceSearch = signal("");
   /** The add-source dialog: open on its first step (`true`) or on a preset's connect step. */
   const sources = signal<boolean | string>(false);
   const connector = signal<string>();
@@ -172,6 +174,7 @@ export function Settings(
           size={actionSize()}
           style={actionStyle()}
           icon="plus"
+          tone={sourceCount() ? "primary" : "ghost"}
           onPress={() => sources.set(true)}
         />
       </If>
@@ -280,41 +283,51 @@ export function Settings(
                     <If
                       when={sourceCount()}
                       else={
-                        <EmptyState
-                          size="page"
-                          width="narrow"
-                          style={emptyStyle}
-                          status={sourcesLoad.shown()}
-                          loading={
-                            <ListSkeleton
-                              label={uiText("loadingModelSources")}
+                        <SmoothScroll style={grow}>
+                          <Card
+                            surface="canvas"
+                            style={{
+                              margin: space[16],
+                              overflow: "hidden",
+                            }}
+                          >
+                            <EmptyState
+                              size="page"
+                              width="narrow"
+                              status={sourcesLoad.shown()}
+                              loading={
+                                <ListSkeleton
+                                  label={uiText("loadingModelSources")}
+                                />
+                              }
+                              error={{
+                                title: uiText("modelSourcesDidNotLoad"),
+                                description: sourcesLoad.why(),
+                                retry: sourcesLoad.retry,
+                                retrying: sourcesLoad.retrying(),
+                              }}
+                              empty={{
+                                art: "plug",
+                                title: uiText("noModelSources"),
+                                actions: [
+                                  {
+                                    label: uiText("addModelSource"),
+                                    icon: "plus",
+                                    onPress: () => sources.set(true),
+                                  },
+                                ],
+                              }}
                             />
-                          }
-                          error={{
-                            title: uiText("modelSourcesDidNotLoad"),
-                            description: sourcesLoad.why(),
-                            retry: sourcesLoad.retry,
-                            retrying: sourcesLoad.retrying(),
-                          }}
-                          empty={{
-                            art: "plug",
-                            title: uiText("noModelSources"),
-                            description: uiText("noModelSourcesHint"),
-                            actions: [
-                              {
-                                label: uiText("addModelSource"),
-                                icon: "plus",
-                                onPress: () => sources.set(true),
-                              },
-                            ],
-                          }}
-                        />
+                          </Card>
+                        </SmoothScroll>
                       }
                     >
                       <SmoothScroll style={grow} scrollbar={false}>
                         <ModelSourceList
                           summaries={summaries()}
                           phone={phone()}
+                          query={sourceSearch()}
+                          onQuery={sourceSearch.set}
                           onRef={sourceRef}
                           onProvider={(item) => {
                             returnTo = `source:${item.id}`;
@@ -514,20 +527,6 @@ export function Settings(
           />
         )}
       </If>
-      <If when={sources()}>
-        {(adding) => (
-          <AddSource
-            phone={phone()}
-            initialPreset={adding() === true ? undefined : String(adding())}
-            runtimes={runtimes}
-            onRuntimes={() => {
-              sources.set(false);
-              section.set("Runtimes");
-            }}
-            onClose={() => sources.set(false)}
-          />
-        )}
-      </If>
       <If when={selectedAcp()}>
         {(item) => (
           <ExternalAgentDetail
@@ -582,7 +581,7 @@ export function Settings(
       </If>
     </>
   );
-  return (
+  const settings = () => (
     <If
       when={props.layout !== "tablet"}
       else={
@@ -651,6 +650,22 @@ export function Settings(
         </If>
         {content()}
       </Modal>
+    </If>
+  );
+  return (
+    <If when={sources()} else={settings()}>
+      {(adding) => (
+        <AddSource
+          phone={phone()}
+          initialPreset={adding() === true ? undefined : String(adding())}
+          runtimes={runtimes}
+          onRuntimes={() => {
+            section.set("Runtimes");
+            sources.set(false);
+          }}
+          onClose={() => sources.set(false)}
+        />
+      )}
     </If>
   );
 }
