@@ -1,16 +1,11 @@
-# Full verification (`bun run check:affected`), for every pull request and every
-# push to main; the local `pre-commit` hook only formats staged files with dprint.
-# Releases and the weekly verification invoke it via `workflow_call` with `all: true`.
-# The weekly verification also sets `force: true`.
+# Reusable verification for an explicit release or full verification run.
+# Day-to-day changes are tested on the developer's Mac before pushing.
 #
 # Each OS runs as a single unsharded job driving Turborepo directly (`--continue`) so
 # every failing package/task reports in one run without duplicate checkouts/installs.
 name: CI
 
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_call:
     inputs:
       all:
@@ -18,13 +13,13 @@ on:
         type: boolean
         default: false
       force:
-        description: Bypass Turborepo cache (--force) and skip cache save (used by weekly verification).
+        description: Bypass Turborepo cache (--force) and skip cache save.
         type: boolean
         default: false
       platforms:
-        description: OS runners to execute ('all' for Linux+Windows+macOS, 'linux' for Linux only).
+        description: OS runners to execute ('linux-macos', 'linux', or 'all' to include Windows).
         type: string
-        default: all
+        default: linux-macos
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -67,7 +62,7 @@ jobs:
         env:
           INPUT_ALL: ${{ inputs.all }}
           INPUT_FORCE: ${{ inputs.force }}
-          INPUT_PLATFORMS: ${{ inputs.platforms || 'all' }}
+          INPUT_PLATFORMS: ${{ inputs.platforms || 'linux-macos' }}
           EVENT_BEFORE: ${{ github.event.before }}
           BASE_REF: ${{ github.base_ref }}
         run: |
@@ -138,7 +133,7 @@ jobs:
               .sort();
             const inputAll = process.env.INPUT_ALL === "true";
             const inputForce = process.env.INPUT_FORCE === "true";
-            const platforms = process.env.INPUT_PLATFORMS || "all";
+            const platforms = process.env.INPUT_PLATFORMS;
             const hasTasks = taskIds.length > 0;
             const hasMemory = inputAll || taskIds.some((id) => id.startsWith("@eta/memory#"));
             const hasClient = inputAll || taskIds.some((id) => id.startsWith("@eta/client#"));
@@ -146,12 +141,10 @@ jobs:
             const scmBase = process.env.SCM_BASE || "";
 
             const include = [{ os: "ubuntu-latest", name: "Linux", timeout: 60 }];
-            if (hasTasks && platforms !== "linux") {
-              include.push(
-                { os: "windows-latest", name: "Windows", timeout: 90 },
-                { os: "macos-latest", name: "macOS", timeout: 90 },
-              );
-            }
+            if (hasTasks && platforms !== "linux")
+              include.push({ os: "macos-latest", name: "macOS", timeout: 90 });
+            if (hasTasks && platforms === "all")
+              include.push({ os: "windows-latest", name: "Windows", timeout: 90 });
 
             appendFileSync(
               process.env.GITHUB_OUTPUT!,

@@ -1,108 +1,36 @@
 # `eta-host upgrade` from a real build to a real build, on each platform's real service manager:
 # launchd on macOS, a Windows service on Windows.
 #
-# NOT A TEST ACROSS VERSIONS. The two `upgrade` jobs a pull request shows come from here, and what
-# they upgrade between are hosts built from the pull request itself and stamped 0.9.0 to 0.9.4
-# (scripts/upgrade-e2e/build.ts), some of them made to break. A green run proves that
-# this code's upgrade machinery works on launchd and on a Windows service: it swaps the file,
-# restarts the service, runs the migration, keeps a backup, rolls back a build that does not hold,
-# and the page's button and `--cancel` do what they say. It does not prove that a person's data
-# comes through from the last release: no published build is run, no `test/upgrade-seed` is read,
-# no release candidate is the target, and Linux is not run at all.
-#
-# That is upgrade-cross.yml ("Upgrade across versions"): a published build holding the seed, up to
-# another, on systemd, launchd or a Windows service. release.yml runs it on Linux before publishing
-# a tag; for a pull request that changes the upgrade or a migration, run it by hand against the
-# branch, with releases that exist:
-#
-#   gh workflow run upgrade-cross.yml --ref <branch> -f from=0.3.0 -f to=0.4.0-rc.2 -f platforms=linux
-#
-# (platforms: linux, macos, windows or all; macOS and Windows cost ten and two times as much). Its
-# runs are listed apart from the pull request's checks: `gh run list --workflow upgrade-cross.yml`.
-#
-# It runs unconditionally via workflow_dispatch or workflow_call (weekly verification), and on pull_request /
-# push to main only when a changed file matches `trigger_pattern` (host upgrade, service, daemon
-# swap, and update-UI files).
+# A manual run or reusable workflow call checks launchd. Windows is an optional manual target.
+# The test builds two versions from the same revision and exercises service restart,
+# migration and rollback. Use upgrade-cross.yml to test across published releases.
 name: Host upgrade E2E
 
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      include_windows:
+        description: Also run the Windows service upgrade check.
+        type: boolean
+        default: false
   workflow_call:
 
-env:
-  trigger_pattern: ^(\.github/(workflows/host-upgrade-e2e\.yml|actions/setup-nsh/)|apps/daemon/src/(service|swap|windows-)|apps/eta/src/(stop\.ts|upgrade/)|apps/client/src/(pages/settings/updates/|pages/connection/host-restart|services/upgrade-watch|i18n/messages/updates)|scripts/(nsh-client|upgrade-e2e/))
-
-# A newer push to the same pull request, or a newer merge to main, makes the older run's answer
-# moot, and its macOS and Windows legs take over ten minutes. Runs started by hand or by the weekly workflow
-# get a group of their own.
 concurrency:
-  group: host-upgrade-e2e-${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && github.run_id || github.ref }}
-  cancel-in-progress: true
+  group: host-upgrade-e2e-${{ github.run_id }}
+  cancel-in-progress: false
 
 permissions: {}
 
 jobs:
-  match:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      run: ${{ steps.match.outputs.run }}
-    steps:
-      - id: match
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.number }}
-          BEFORE: ${{ github.event.before }}
-          SHA: ${{ github.sha }}
-        run: |
-          case "$GITHUB_EVENT_NAME" in
-            pull_request)
-              files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
-              pattern=$trigger_pattern
-              ;;
-            push)
-              if [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]]; then
-                files=
-                pattern=
-              else
-                files=$(gh api "repos/$REPO/compare/$BEFORE...$SHA" --jq '.files[].filename')
-                pattern=$trigger_pattern
-              fi
-              ;;
-            *)
-              files=
-              pattern=
-              ;;
-          esac
-          if [ -z "$pattern" ] || grep -Eq "$pattern" <<< "$files"; then
-            run=true
-          else
-            run=false
-          fi
-          echo "run=$run" >> "$GITHUB_OUTPUT"
-
   upgrade:
-    needs: match
-    if: needs.match.outputs.run == 'true'
     permissions:
       contents: read
       actions: write
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-latest
-            platform: darwin-arm64
-          - os: windows-latest
-            platform: windows-x64
-    runs-on: ${{ matrix.os }}
+        platform: ${{ fromJSON(inputs.include_windows && '["darwin-arm64","windows-x64"]' || '["darwin-arm64"]') }}
+    runs-on: ${{ matrix.platform == 'windows-x64' && 'windows-latest' || 'macos-latest' }}
     timeout-minutes: 75
     defaults:
       run:

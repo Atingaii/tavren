@@ -1,15 +1,12 @@
-# Weekly cross-platform verification without build caches:
-# - Unsharded 3-OS CI (`all: true, force: true`)
-# - Host upgrade E2E (macOS launchd + Windows service)
+# Manually requested cross-platform verification without build caches:
+# - Unsharded Linux and macOS CI (`all: true, force: true`)
+# - Host upgrade E2E (macOS launchd)
 # - Cross-version upgrade E2E (Linux, from latest stable host release)
 # - Client packaging smoke (web bundle + Linux desktop package)
 # - OpenDAL-style GitHub Issue reconciler (opens/updates on failure, closes on recovery)
-name: Weekly verification
+name: Manual verification
 
 on:
-  schedule:
-    # Sunday 02:00 Asia/Shanghai (Saturday 18:00 UTC).
-    - cron: "0 18 * * 6"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -134,7 +131,7 @@ jobs:
       CROSS_RESULT: ${{ needs.upgrade-cross.result }}
       CLIENT_SMOKE_RESULT: ${{ needs.client-package-smoke.result }}
     steps:
-      - name: Reconcile weekly tracking issue
+      - name: Reconcile verification tracking issue
         run: |
           set -euo pipefail
           run_url="${SERVER_URL}/${REPO}/actions/runs/${RUN_ID}"
@@ -152,9 +149,9 @@ jobs:
           {
             echo "<!-- eta-nightly-tracker -->"
             if [[ "$failed" == "true" ]]; then
-              echo "Weekly verification reported failures on **${run_date}**."
+              echo "Verification reported failures on **${run_date}**."
             else
-              echo "Weekly verification passed on **${run_date}**."
+              echo "Verification passed on **${run_date}**."
             fi
             echo ""
             echo "- Commit: \`${SHA}\`"
@@ -162,7 +159,7 @@ jobs:
             echo ""
             echo "| Job | Result |"
             echo "| --- | --- |"
-            echo "| \`ci\` (3-OS \`--force\`) | \`${CI_RESULT}\` |"
+            echo "| \`ci\` (Linux + macOS \`--force\`) | \`${CI_RESULT}\` |"
             echo "| \`host-upgrade-e2e\` | \`${HOST_E2E_RESULT}\` |"
             echo "| \`latest-release\` | \`${LATEST_RELEASE_RESULT}\` |"
             echo "| \`upgrade-cross\` | \`${CROSS_RESULT}\` |"
@@ -182,7 +179,7 @@ jobs:
               action=${action:-"noop (all green, no open tracking issue)"}
             fi
             {
-              echo "### Weekly verification issue (dry run)"
+              echo "### Verification issue (dry run)"
               echo "- Planned action: \`${action}\`"
               echo ""
               cat "$body_file"
@@ -193,14 +190,14 @@ jobs:
           if [[ "$failed" == "true" ]]; then
             if [[ -n "$existing" ]]; then
               gh issue edit "$existing" --repo "$REPO" --body-file "$body_file"
-              gh issue comment "$existing" --repo "$REPO" --body "Weekly verification failed on \`${SHA}\`: ${run_url}"
+              gh issue comment "$existing" --repo "$REPO" --body "Verification failed on \`${SHA}\`: ${run_url}"
             else
-              gh issue create --repo "$REPO" --title "[Weekly] CI failure tracking" --body-file "$body_file"
+              gh issue create --repo "$REPO" --title "[CI] Verification failure" --body-file "$body_file"
             fi
           elif [[ -n "$existing" ]]; then
             gh issue edit "$existing" --repo "$REPO" --body-file "$body_file"
             gh issue comment "$existing" --repo "$REPO" --body "Recovered on \`${SHA}\`: ${run_url}. Closing tracking issue."
             gh issue close "$existing" --repo "$REPO" --reason completed
           else
-            echo "Weekly verification passed with no open tracking issue." >> "$GITHUB_STEP_SUMMARY"
+            echo "Verification passed with no open tracking issue." >> "$GITHUB_STEP_SUMMARY"
           fi
