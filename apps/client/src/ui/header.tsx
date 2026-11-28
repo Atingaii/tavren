@@ -86,9 +86,7 @@ export function Header(props: {
               ? color().canvas
               : props.background === "surface"
                 ? color().surface
-                : phone() || props.dialog
-                  ? color().canvas
-                  : color().surface,
+                : color().canvas,
         gap: props.gap ?? (phoneBar() ? space[4] : space[8]),
         zIndex: 1,
       }}

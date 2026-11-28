@@ -276,8 +276,6 @@ export function DesktopSidebar(
           width: paneWidth("sidebar"),
           height: "100%",
           flexShrink: 0,
-          borderRightWidth: 1,
-          borderColor: c().border,
           backgroundColor: c().surface,
         }}
       >

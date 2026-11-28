@@ -13,25 +13,25 @@ import "../../assets/AKRDWGSCNFM-Light.woff2";
 import "../../assets/AKRDWGSCNFM-Bold.woff2";
 
 export const light = {
-  /** Warm alabaster studio canvas: crisp, low-glare reading surface for long engineering sessions. */
-  canvas: "#faf9f7",
-  /** Tactile warm stone chrome for workspace bar, rail, navigator, and kanban trays. */
-  surface: "#f3f1ed",
-  selected: "#e9e5de",
+  /** Crisp Swiss paper-white elevated workspace sheet. */
+  canvas: "#ffffff",
+  /** Tactile warm stone ambient studio shell (distinct separation from framed canvas). */
+  surface: "#edeae4",
+  selected: "#e3dfd7",
   /** Deep carbon ink with high contrast and zero harsh pure-black edge. */
-  ink: "#161514",
-  muted: "#78736c",
-  mutedInk: "#494641",
-  faint: "#a49e96",
-  /** Whisper-quiet hairline divider between panes and elevated cards. */
-  border: "#e6e2da",
+  ink: "#141413",
+  muted: "#767169",
+  mutedInk: "#46433e",
+  faint: "#a19b92",
+  /** Whisper-quiet hairline divider between framed sheet and elevated cards. */
+  border: "#e0dcd4",
   /** Tactile control and keycap border. */
-  strong: "#cfc9bf",
-  button: "#181715",
-  buttonInk: "#faf9f7",
-  /** Precision Tavren Cobalt: reserved for keyboard focus, active destinations, and live execution. */
-  blue: "#2358d9",
-  blueFill: "#e8effd",
+  strong: "#cbc5bb",
+  button: "#141413",
+  buttonInk: "#ffffff",
+  /** Precision Tavren Sapphire: reserved for keyboard focus, active destinations, and live execution. */
+  blue: "#2554e8",
+  blueFill: "#e9effe",
   green: "#157a47",
   greenFill: "#e4f5ec",
   /** Warm ochre semantic warning state. */
@@ -41,36 +41,36 @@ export const light = {
   warningLine: "#b4650a52",
   red: "#cc2b36",
   redFill: "#fce9ea",
-  /** Keyboard focus ring in Precision Cobalt. */
-  ring: "#2358d9",
+  /** Keyboard focus ring in Precision Sapphire. */
+  ring: "#2554e8",
   /** Subtle hover/press wash between canvas and selected. */
-  selectedSoft: "#e9e5de88",
+  selectedSoft: "#e3dfd788",
   /** Faint foreground overlay wash. */
-  overlay: "#16151408",
+  overlay: "#14141308",
   /** Desktop dialog scrim. */
-  scrim: "#16151428",
+  scrim: "#14141328",
   /** Phone sheet and tablet drawer scrim. */
-  sheetScrim: "#16151442",
+  sheetScrim: "#14141342",
   /** Search match highlight. */
   highlight: "#f6e29c",
 };
 
 const dark: typeof light = {
-  /** Neutral smoked-carbon studio canvas (zero blue-navy cast). */
-  canvas: "#0e0e10",
-  /** Layered charcoal chrome for workspace bar, rail, navigator, and kanban trays. */
-  surface: "#151518",
-  selected: "#202026",
-  ink: "#f1f0ec",
-  muted: "#827f78",
-  mutedInk: "#b3b0a8",
-  faint: "#58554f",
-  border: "#24242b",
-  strong: "#363640",
-  button: "#f1f0ec",
-  buttonInk: "#0e0e10",
-  blue: "#5c9aff",
-  blueFill: "#15243d",
+  /** Elevated matte carbon workspace sheet floating inside the obsidian studio frame. */
+  canvas: "#131317",
+  /** Deep matte obsidian ambient chrome for workspace bar, rail, navigator, and kanban trays. */
+  surface: "#09090b",
+  selected: "#1f1f26",
+  ink: "#f4f3ef",
+  muted: "#838079",
+  mutedInk: "#b5b2aa",
+  faint: "#585650",
+  border: "#26262f",
+  strong: "#383844",
+  button: "#f4f3ef",
+  buttonInk: "#09090b",
+  blue: "#5e94ff",
+  blueFill: "#172542",
   green: "#3cc984",
   greenFill: "#11281d",
   warning: "#e4a338",
@@ -79,11 +79,11 @@ const dark: typeof light = {
   warningLine: "#e4a33859",
   red: "#f05c63",
   redFill: "#2e1518",
-  ring: "#5c9aff",
-  selectedSoft: "#20202699",
-  overlay: "#f1f0ec0a",
-  scrim: "#00000070",
-  sheetScrim: "#08080ac2",
+  ring: "#5e94ff",
+  selectedSoft: "#1f1f2699",
+  overlay: "#f4f3ef0a",
+  scrim: "#00000075",
+  sheetScrim: "#050507c8",
   highlight: "#4e3f16",
 };
 

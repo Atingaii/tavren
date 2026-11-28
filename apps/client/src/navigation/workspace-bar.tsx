@@ -56,8 +56,6 @@ export function DesktopWorkspaceBar(props: {
         ...row,
         height: control.touch,
         flexShrink: 0,
-        borderBottomWidth: border.hair,
-        borderColor: c().border,
         backgroundColor: c().surface,
       }}
     >
@@ -185,11 +183,10 @@ export function DesktopWorkspaceRail(
       style={{
         width: railWidth,
         flexShrink: 0,
-        paddingHorizontal: space[4],
-        paddingVertical: space[8],
-        gap: space[4],
-        borderRightWidth: border.hair,
-        borderColor: c().border,
+        paddingHorizontal: space[8],
+        paddingTop: space[4],
+        paddingBottom: space[8],
+        gap: space[8],
         backgroundColor: c().surface,
       }}
     >
@@ -255,7 +252,7 @@ function WorkspaceDestination(props: {
       }
       onPress={props.onPress}
       hoverStyle={{
-        backgroundColor: props.selected ? c().blueFill : c().selected,
+        backgroundColor: props.selected ? c().canvas : c().selected,
       }}
       focusVisibleStyle={focusRing(c(), "inset")}
       style={{
@@ -265,7 +262,10 @@ function WorkspaceDestination(props: {
         alignItems: "center",
         justifyContent: "center",
         borderRadius: radius.md,
-        backgroundColor: props.selected ? c().blueFill : "transparent",
+        borderWidth: border.hair,
+        borderColor: props.selected ? c().border : "transparent",
+        backgroundColor: props.selected ? c().canvas : "transparent",
+        boxShadow: props.selected ? [shadow.float] : undefined,
         cursor: "pointer",
       }}
     >

@@ -54,6 +54,7 @@ import {
   control,
   icon,
   opacity,
+  radius,
   space,
   weight,
 } from "../../components/tokens";
@@ -545,6 +546,7 @@ export function Message(props: {
                       rowWidth() * share(),
                     )
                   : undefined,
+              borderRadius: radius.lg,
               borderWidth: 1,
               borderColor: c().border,
               backgroundColor: props.delivery?.failure
@@ -554,8 +556,8 @@ export function Message(props: {
                   : c().surface,
               opacity:
                 props.delivery && !props.delivery.failure ? opacity.muted : 1,
-              paddingVertical: space[8],
-              paddingHorizontal: space[12],
+              paddingVertical: space[12],
+              paddingHorizontal: space[16],
             }}
           >
             <LineRoom.Provider value={lineRoom}>

@@ -26,6 +26,7 @@ import { BackHandler } from "nsh/mobile";
 import { colors, fill, grow, keyboardShown, row, sizes } from "../components";
 import { useModels } from "../components/model-select";
 import { fadeIn, motion, passing, pushed } from "../components/motion";
+import { border, radius, shadow, space } from "../components/tokens";
 import { uiText } from "../i18n";
 import { ChatList } from "../navigation/chat-list";
 import { CommandSwitcher } from "../navigation/command-switcher";
@@ -754,7 +755,12 @@ export function Workspace(props: {
     </If>
   );
   const workspace = () => (
-    <View style={grow}>
+    <View
+      style={{
+        ...grow,
+        backgroundColor: props.layout === "desktop" ? c().surface : c().canvas,
+      }}
+    >
       <If when={props.layout === "desktop"}>
         <DesktopWorkspaceBar
           settingsOpen={Boolean(settings())}
@@ -830,6 +836,18 @@ export function Workspace(props: {
             ...row,
             ...grow,
             alignItems: "stretch",
+            ...(props.layout === "desktop"
+              ? {
+                  marginRight: space[8],
+                  marginBottom: space[8],
+                  borderRadius: radius.lg,
+                  borderWidth: border.hair,
+                  borderColor: c().border,
+                  backgroundColor: c().canvas,
+                  overflow: "hidden" as const,
+                  boxShadow: [shadow.float],
+                }
+              : {}),
             ...pane.style(),
             display: props.layout === "tablet" && settings() ? "none" : "flex",
             visibility:

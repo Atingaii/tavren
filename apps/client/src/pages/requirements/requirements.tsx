@@ -21,7 +21,15 @@ import {
 } from "../../components";
 import { EmptyState } from "../../components/empty-state";
 import { pushed } from "../../components/motion";
-import { border, control, sizes, space, weight } from "../../components/tokens";
+import {
+  border,
+  control,
+  radius,
+  shadow,
+  sizes,
+  space,
+  weight,
+} from "../../components/tokens";
 import { uiText } from "../../i18n";
 import { follow, relativeTime, useHost } from "../../services/host";
 import { useLoadState } from "../../services/load-status";
@@ -323,6 +331,8 @@ export function RequirementsWorkspace(props: {
                 contentStyle={{
                   flexDirection: "column",
                   alignItems: "stretch",
+                  paddingVertical: space[8],
+                  gap: space[4],
                 }}
               >
                 <Each of={filtered()} key={(item) => item.id}>
@@ -446,18 +456,19 @@ function RequirementRow(props: {
       accessibilityLabel={`REQ-${item().number} ${item().title}`}
       accessibilityState={{ selected: props.selected }}
       onPress={props.onPress}
-      hoverStyle={{ backgroundColor: c().selected }}
+      hoverStyle={{
+        backgroundColor: props.selected ? c().canvas : c().selected,
+      }}
       focusVisibleStyle={focusRing(c(), "inset")}
       style={{
+        marginHorizontal: space[8],
         gap: space[4],
-        paddingVertical: space[8],
-        paddingLeft: props.selected ? space[12] - border.thick : space[12],
-        paddingRight: space[12],
-        borderLeftWidth: props.selected ? border.thick : 0,
-        borderLeftColor: props.selected ? c().blue : "transparent",
-        borderBottomWidth: 1,
-        borderBottomColor: c().border,
-        backgroundColor: props.selected ? c().selected : "transparent",
+        padding: space[12],
+        borderRadius: radius.md,
+        borderWidth: border.hair,
+        borderColor: props.selected ? c().border : "transparent",
+        backgroundColor: props.selected ? c().canvas : "transparent",
+        boxShadow: props.selected ? [shadow.float] : undefined,
         cursor: "pointer",
       }}
     >

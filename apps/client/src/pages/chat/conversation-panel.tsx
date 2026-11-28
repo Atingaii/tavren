@@ -19,7 +19,14 @@ import {
   SmoothScroll,
 } from "../../components";
 import { CloseButton } from "../../components/navigation-buttons";
-import { border, icon, space, weight } from "../../components/tokens";
+import {
+  border,
+  icon,
+  radius,
+  shadow,
+  space,
+  weight,
+} from "../../components/tokens";
 import { uiText } from "../../i18n";
 import { useHost } from "../../services/host";
 import { taskNeedsAttention } from "../tasks/status";
@@ -132,9 +139,11 @@ export function ConversationPanel(props: {
               role="tablist"
               style={{
                 ...row,
-                alignItems: "stretch",
+                alignItems: "center",
                 flex: 1,
                 minWidth: 0,
+                paddingHorizontal: space[8],
+                gap: space[4],
               }}
             >
               <Each of={panelTabs}>
@@ -158,14 +167,13 @@ export function ConversationPanel(props: {
                       focusVisibleStyle={focusRing(c(), "inset")}
                       style={{
                         ...row,
+                        height: space[24] + space[4],
                         gap: space[4],
-                        paddingHorizontal: space[12],
-                        borderRightWidth: 1,
-                        borderRightColor: c().border,
-                        borderBottomWidth: border.thick,
-                        borderBottomColor: selected()
-                          ? c().blue
-                          : "transparent",
+                        paddingHorizontal: space[8],
+                        borderRadius: radius.md,
+                        borderWidth: border.hair,
+                        borderColor: selected() ? c().border : "transparent",
+                        boxShadow: selected() ? [shadow.float] : undefined,
                         cursor: "pointer",
                         backgroundColor: selected()
                           ? c().canvas

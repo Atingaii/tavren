@@ -20,8 +20,8 @@ for (const scheme of ["dark", "light"] as const) {
 
     // 1. Smoked-obsidian / cool-slate chrome and distinct Cobalt focus token exist cleanly in both themes.
     const c = palette(scheme);
-    expect(c.canvas).toBe(scheme === "dark" ? "#0e0e10" : "#faf9f7");
-    expect(c.blue).toBe(scheme === "dark" ? "#5c9aff" : "#2358d9");
+    expect(c.canvas).toBe(scheme === "dark" ? "#131317" : "#ffffff");
+    expect(c.blue).toBe(scheme === "dark" ? "#5e94ff" : "#2554e8");
 
     // 2. The workspace rail keeps destinations independent of the project and session tree.
     const bar = app.layout("id:desktop-workspace-bar")!;
