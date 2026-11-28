@@ -13,78 +13,80 @@ import "../../assets/AKRDWGSCNFM-Light.woff2";
 import "../../assets/AKRDWGSCNFM-Bold.woff2";
 
 export const light = {
-  /** Crisp Swiss paper-white elevated workspace sheet. */
+  /** Pure crisp workspace canvas (Multica / T3 Code achromatic precision). */
   canvas: "#ffffff",
-  /** Tactile warm stone ambient studio shell (distinct separation from framed canvas). */
-  surface: "#edeae4",
-  selected: "#e3dfd7",
-  /** Deep carbon ink with high contrast and zero harsh pure-black edge. */
-  ink: "#141413",
-  muted: "#767169",
-  mutedInk: "#46433e",
-  faint: "#a19b92",
-  /** Whisper-quiet hairline divider between framed sheet and elevated cards. */
-  border: "#e0dcd4",
-  /** Tactile control and keycap border. */
-  strong: "#cbc5bb",
-  button: "#141413",
+  /** Quiet Zinc-50 ambient chrome for sidebar, rail, workspace bar, and kanban trays. */
+  surface: "#fafafa",
+  /** Crisp Zinc-100 hover, pill, and user message surface. */
+  selected: "#f4f4f5",
+  /** High-contrast Zinc-900 ink. */
+  ink: "#18181b",
+  muted: "#71717b",
+  mutedInk: "#52525b",
+  faint: "#a1a1aa",
+  /** Razor-clean Zinc-200 hairline divider. */
+  border: "#e4e4e7",
+  /** Crisp Zinc-300 control and active border. */
+  strong: "#d4d4d8",
+  button: "#18181b",
   buttonInk: "#ffffff",
-  /** Precision Tavren Sapphire: reserved for keyboard focus, active destinations, and live execution. */
-  blue: "#2554e8",
-  blueFill: "#e9effe",
-  green: "#157a47",
-  greenFill: "#e4f5ec",
-  /** Warm ochre semantic warning state. */
-  warning: "#b4650a",
-  warningInk: "#8c4c06",
-  warningFill: "#fcf1db",
-  warningLine: "#b4650a52",
-  red: "#cc2b36",
-  redFill: "#fce9ea",
-  /** Keyboard focus ring in Precision Sapphire. */
-  ring: "#2554e8",
+  /** T3 Code / Multica precision cobalt accent for focus, active indicators, and live work. */
+  blue: "#1b4ed8",
+  blueFill: "#e8eefc",
+  green: "#16a34a",
+  greenFill: "#eafaf0",
+  /** Crisp amber semantic warning state. */
+  warning: "#d97706",
+  warningInk: "#92400e",
+  warningFill: "#fef3c7",
+  warningLine: "#d9770652",
+  red: "#dc2626",
+  redFill: "#fee2e2",
+  /** Keyboard focus ring in precision cobalt. */
+  ring: "#1b4ed8",
   /** Subtle hover/press wash between canvas and selected. */
-  selectedSoft: "#e3dfd788",
+  selectedSoft: "#f4f4f599",
   /** Faint foreground overlay wash. */
-  overlay: "#14141308",
+  overlay: "#18181b08",
   /** Desktop dialog scrim. */
-  scrim: "#14141328",
+  scrim: "#18181b26",
   /** Phone sheet and tablet drawer scrim. */
-  sheetScrim: "#14141342",
+  sheetScrim: "#18181b40",
   /** Search match highlight. */
-  highlight: "#f6e29c",
+  highlight: "#ffde8b",
 };
 
 const dark: typeof light = {
-  /** Elevated matte carbon workspace sheet floating inside the obsidian studio frame. */
-  canvas: "#131317",
-  /** Deep matte obsidian ambient chrome for workspace bar, rail, navigator, and kanban trays. */
-  surface: "#09090b",
-  selected: "#1f1f26",
-  ink: "#f4f3ef",
-  muted: "#838079",
-  mutedInk: "#b5b2aa",
-  faint: "#585650",
-  border: "#26262f",
-  strong: "#383844",
-  button: "#f4f3ef",
-  buttonInk: "#09090b",
-  blue: "#5e94ff",
-  blueFill: "#172542",
-  green: "#3cc984",
-  greenFill: "#11281d",
-  warning: "#e4a338",
-  warningInk: "#f0be67",
-  warningFill: "#281f0f",
-  warningLine: "#e4a33859",
-  red: "#f05c63",
-  redFill: "#2e1518",
-  ring: "#5e94ff",
-  selectedSoft: "#1f1f2699",
-  overlay: "#f4f3ef0a",
-  scrim: "#00000075",
-  sheetScrim: "#050507c8",
-  highlight: "#4e3f16",
+  /** Elevated deep carbon workspace sheet floating inside the true-black OLED shell (T3 Code). */
+  canvas: "#0a0a0a",
+  /** True-black ambient chrome for sidebar, rail, workspace bar, and kanban trays. */
+  surface: "#000000",
+  /** Crisp stealth graphite hover, pill, and user message surface. */
+  selected: "#141414",
+  ink: "#f5f5f5",
+  muted: "#818181",
+  mutedInk: "#a3a3a3",
+  faint: "#525252",
+  border: "#1f1f1f",
+  strong: "#2e2e2e",
+  button: "#f5f5f5",
+  buttonInk: "#0a0a0a",
+  blue: "#346bf1",
+  blueFill: "#121b34",
+  green: "#22c55e",
+  greenFill: "#0f291a",
+  warning: "#f59e0b",
+  warningInk: "#fbbf24",
+  warningFill: "#2a1d08",
+  warningLine: "#f59e0b59",
+  red: "#fb414a",
+  redFill: "#301214",
+  ring: "#346bf1",
+  selectedSoft: "#14141499",
+  overlay: "#f5f5f50a",
+  scrim: "#00000080",
+  sheetScrim: "#000000cc",
+  highlight: "#8c6c1f",
 };
 
 export const Palette = context<() => typeof light>(() => light);
@@ -140,7 +142,7 @@ export const fill: ViewStyle = {
  * readability and falls back to AKR DWG SC NFM for CJK coverage. */
 export const appFont = dwg;
 
-const defaultFont = `${inter}, ${dwg}, system-ui, sans-serif`;
+const defaultFont = `${inter}, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif`;
 
 /** The fallback of every monospace surface: the shipped face, then the system's monospace. */
 const defaultMonoFont = `${dwg}, ui-monospace, monospace`;
@@ -215,13 +217,13 @@ const face = (size: number, line: number, prose: number): TextFace => ({
  * - display: only the connection page's and empty states' artwork */
 const typeScale: Record<TextVariant, Record<Layout, TextFace>> = {
   caption: {
-    desktop: face(10, 14, 16),
-    tablet: face(10, 14, 16),
+    desktop: face(11, 15, 16),
+    tablet: face(11, 15, 16),
     phone: face(11, 15, 16),
   },
   small: {
-    desktop: face(12, 16, 18),
-    tablet: face(12, 16, 18),
+    desktop: face(13, 18, 20),
+    tablet: face(13, 18, 20),
     phone: face(13, 18, 20),
   },
   body: {

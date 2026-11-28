@@ -113,7 +113,6 @@ export function DesktopWorkspaceBar(props: {
           borderWidth: border.hair,
           borderColor: c().border,
           backgroundColor: c().canvas,
-          boxShadow: [shadow.float],
           cursor: "pointer",
         }}
       >

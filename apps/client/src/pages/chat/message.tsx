@@ -547,13 +547,11 @@ export function Message(props: {
                     )
                   : undefined,
               borderRadius: radius.lg,
-              borderWidth: 1,
-              borderColor: c().border,
+              borderWidth: props.delivery?.failure ? 1 : 0,
+              borderColor: props.delivery?.failure ? c().red : "transparent",
               backgroundColor: props.delivery?.failure
                 ? c().redFill
-                : props.phone
-                  ? c().selected
-                  : c().surface,
+                : c().selected,
               opacity:
                 props.delivery && !props.delivery.failure ? opacity.muted : 1,
               paddingVertical: space[12],

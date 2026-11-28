@@ -73,14 +73,14 @@ export function SettingsNavigation(props: {
                   height: props.phone ? phoneNavRow : navRow,
                   paddingHorizontal: space[8],
                   gap: props.phone ? space[12] : space[8],
-                  borderRadius: radius.lg,
-                  backgroundColor: active() ? c().blueFill : "transparent",
+                  borderRadius: radius.md,
+                  backgroundColor: active() ? c().selected : "transparent",
                   cursor: "pointer",
                 }}
               >
                 <Icon
                   name={item()[1]}
-                  tone={!props.phone && active() ? "blue" : "muted"}
+                  tone={!props.phone && active() ? "ink" : "muted"}
                 />
                 <Label
                   weight={

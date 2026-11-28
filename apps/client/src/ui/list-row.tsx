@@ -38,7 +38,7 @@ export function ListRow(props: {
     minHeight: listRowHeight,
     gap: space[8],
     paddingHorizontal: space[16],
-    paddingVertical: space[8],
+    paddingVertical: space[12],
     borderBottomWidth: 1,
     borderColor: c().border,
     backgroundColor: props.selected ? c().selected : undefined,
