@@ -1,7 +1,7 @@
 # Full verification (`bun run check:affected`), for every pull request and every
 # push to main; the local `pre-commit` hook only formats staged files with dprint.
-# Releases (`release.yml`, `release-desktop.yml`) and Nightly (`nightly.yml`) invoke it
-# via `workflow_call` (`all: true`, and `force: true` for Nightly).
+# Releases and the weekly verification invoke it via `workflow_call` with `all: true`.
+# The weekly verification also sets `force: true`.
 #
 # Each OS runs as a single unsharded job driving Turborepo directly (`--continue`) so
 # every failing package/task reports in one run without duplicate checkouts/installs.
@@ -18,7 +18,7 @@ on:
         type: boolean
         default: false
       force:
-        description: Bypass Turborepo cache (--force) and skip cache save (used by Nightly).
+        description: Bypass Turborepo cache (--force) and skip cache save (used by weekly verification).
         type: boolean
         default: false
       platforms:

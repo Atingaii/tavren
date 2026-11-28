@@ -20,7 +20,7 @@
 # (platforms: linux, macos, windows or all; macOS and Windows cost ten and two times as much). Its
 # runs are listed apart from the pull request's checks: `gh run list --workflow upgrade-cross.yml`.
 #
-# It runs unconditionally via workflow_dispatch or workflow_call (Nightly), and on pull_request /
+# It runs unconditionally via workflow_dispatch or workflow_call (weekly verification), and on pull_request /
 # push to main only when a changed file matches `trigger_pattern` (host upgrade, service, daemon
 # swap, and update-UI files).
 name: Host upgrade E2E
@@ -36,7 +36,7 @@ env:
   trigger_pattern: ^(\.github/(workflows/host-upgrade-e2e\.yml|actions/setup-nsh/)|apps/daemon/src/(service|swap|windows-)|apps/eta/src/(stop\.ts|upgrade/)|apps/client/src/(pages/settings/updates/|pages/connection/host-restart|services/upgrade-watch|i18n/messages/updates)|scripts/(nsh-client|upgrade-e2e/))
 
 # A newer push to the same pull request, or a newer merge to main, makes the older run's answer
-# moot, and its macOS and Windows legs take over ten minutes. Runs started by hand or Nightly
+# moot, and its macOS and Windows legs take over ten minutes. Runs started by hand or by the weekly workflow
 # get a group of their own.
 concurrency:
   group: host-upgrade-e2e-${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && github.run_id || github.ref }}
