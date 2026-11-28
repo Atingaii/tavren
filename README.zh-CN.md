@@ -1,121 +1,143 @@
 <p align="center">
   <img
     src="apps/client/assets/Tavren-Logo.svg"
-    width="64"
-    height="64"
-    alt="Tavren 标志"
-  />
+    width="72"
+    height="72"
+    alt="Tavren"
+  >
 </p>
 
 <h1 align="center">Tavren</h1>
 
 <p align="center">
-  自托管 AI 工程工作台，以 Captain 为核心串联需求、任务执行与项目知识库。
+  <strong>和一个 Captain 对话，推进整支研发团队的工作。</strong>
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <strong>简体中文</strong>
+  Tavren 是一个自托管研发工作台。需求从规格走到正式验收，几个月后仍能沿着原任务、证据和原生线程继续。
 </p>
 
----
+<p align="center">
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#团队如何分工">团队如何分工</a> ·
+  <a href="#文档">文档</a> ·
+  <a href="README.md">English</a>
+</p>
 
-Tavren 是面向个人与工程团队的自托管 AI 研发工作台。你通过 **Captain** 统一委派工作、管理需求修订并处理待决策事项；任务会保留原生执行线程与验收证据，后续迭代可直接在原任务上下文中继续推进。
+![Tavren Web 工作台展示项目、带版本的需求和验收证据](docs/assets/tavren-workspace.png)
 
-## 核心能力
+## 先说你想交付什么
 
-- **以 Captain 为中心的工作区**：宽敞的单一主对话窗口，搭配按需展开的**活动与待处理**侧栏，集中呈现待决策、待审批、进行中的委派与近期交付。
-- **需求与验收闭环**：按项目维护需求版本、来源证据、验收标准与关联任务交付记录。
-- **任务与 Runner 协作**：支持看板、列表与计划视图，保留执行日志、持久原生线程以及 Runner 成员的只读实时 PTY 终端视图。
-- **项目知识库与 Dreaming**：支持项目级知识检索与来源溯源、待确认知识候选的审查/发布/回滚，以及 Dreaming checkpoint 与定时调度管理。
-- **项目级委托策略**：按项目独立配置委托与校验权限，实时同步主机策略版本。
-- **多机本地运行时协同**：自动发现已连接在线机器上的原生 CLI 运行时，将工作智能体直接调度到代码所在机器。
+你希望事件投递失败后可以重试，同时避免重复发送。打开 Captain，说明业务要求、关联规格，再约定哪些检查通过后可以验收。
 
-## 快速开始（macOS 与 Linux）
+需求保存原始资料、修订与验收条件。Captain 可以把工作拆成重试队列、命令行接入和独立审查。Codex 可以实现队列，Antigravity 负责命令行和另一项审查任务。审查可以等实现任务交付后再启动。提交和测试报告回到同一条需求，支持最后的验收。
 
-在 macOS 或 Linux 上准备 **Bun 1.4.3**、**Git**、**curl** 和 **tar**。
+一周后，你在 Captain 里说：“把那条需求的重试上限再调整一下。”任务仍关联原生线程和上次执行记录。如果是 Host 上符合条件的 Codex 任务，可以用当前代码基线重新打开已交付任务，沿用原线程处理新版本。
 
-克隆仓库并安装依赖：
+## 快速开始
+
+macOS 和 Linux 使用同一套源码安装命令。准备 **Bun 1.4.3**、Git、curl 和 tar。
 
 ```sh
 git clone https://github.com/Atingaii/tavren.git
 cd tavren
 bun install --frozen-lockfile
-```
-
-### 安装为本机常驻服务（推荐）
-
-一条命令完成 Web 界面构建、自包含 Host 二进制编译、安装至 `~/.local/bin/tavren` 并注册 `dev.tavren.host` 用户级后台服务（macOS 使用 `launchd`，Linux 使用 `systemd --user`）：
-
-```sh
 bun run workbench:install
-```
-
-验证服务健康状态并打开浏览器：
-
-```sh
 curl -fsS http://127.0.0.1:8787/up
 ```
 
-访问入口：**[http://127.0.0.1:8787/captain](http://127.0.0.1:8787/captain)**
+打开 **[Captain](http://127.0.0.1:8787/captain)**。在 **设置 → 模型服务** 配置模型服务，在 Captain 中选择模型，再把一个 Git 仓库添加为项目。到 **设置 → 运行方式** 选择机器已有的 CLI，创建执行者。可以先交代一项容易核对的工作，例如为一个已有行为补测试并带回实际测试结果。
 
-### 临时从源码启动
+安装命令会构建 Web 和 Host，把程序装到 `~/.local/bin/tavren`，并注册 `dev.tavren.host` 用户服务。macOS 用 **launchd**，Linux 用 **systemd**。临时试用时，安装依赖后也可以运行 `bun run workbench:start`。关闭浏览器后，Host 仍可继续执行。
 
-如果希望在不安装后台服务的情况下试用或开发：
+## 团队如何分工
 
-```sh
-bun run workbench:start
+Tavren 借鉴了轻量矩阵式组织。**纵向由项目和需求组织交付，横向按工作需要调配开发、测试和审查能力。** Captain 从一个对话协调这些工作，执行者在各自的上下文完成任务。Agent 用哪种模型、担任什么角色，可以按任务决定。
+
+```mermaid
+flowchart TB
+    User["你 · 定目标、做决定、验收"] --> Captain["Captain · 统一的协调入口"]
+    Captain --> Project["项目 · 仓库、策略、知识"]
+    Project --> Requirement["需求 · 版本、验收条件"]
+    Requirement --> A["任务 · 实现"]
+    Requirement --> B["任务 · 独立审查"]
+    A --> Native["原生 Agent · 持久化线程"]
+    B --> Specialist["专业 Agent 或 Runner Crew"]
+    Native --> Evidence["交付 · 提交与检查结果"]
+    Specialist --> Evidence
+    Evidence --> Requirement
+    Evidence --> Knowledge["项目知识 · 来源与审阅记录"]
 ```
 
-可通过 `--port` 和 `ETA_DATA_DIR` 运行独立数据目录的实例：
+| 成员或对象         | 负责什么                                                                                             |
+| ------------------ | ---------------------------------------------------------------------------------------------------- |
+| **你**             | 决定业务目标和授权范围，处理需要你确认的决定，按项目要求完成正式验收。                               |
+| **Captain**        | 查阅项目上下文，规划和委派工作，跟踪结果，将阻塞和待决策事项带回主对话与活动面板。                   |
+| **项目与需求**     | 项目组织仓库、规则和知识。需求保存原始资料、规格版本、关联任务和验收。                               |
+| **任务与原生线程** | 任务说明要交付的结果，线程保留执行者的工作上下文。开发、测试和审查可以由不同运行方式负责。           |
+| **Runner Crew**    | 需要多个角色直接协作时组成小组。Tavren 可以在任务里展示协作活动和只读终端输出。Runner 按需独立部署。 |
+| **Host**           | 记录并约束任务依赖、执行状态、权限、线程绑定和验收检查。                                             |
+
+日常可以用三种方式推进。
+
+- **续接单个任务。** 请 Captain 继续昨天的修改。Host 上符合条件的 Codex 任务可以用已保存的原生线程开始下一次执行。
+- **安排多角色协作。** 实现、测试和审查可以是依赖明确的任务。需要密切协作时，可以把一个任务交给 Runner Crew，在任务里查看各成员的工作。支持续接的 Mission 可以恢复原有成员会话。
+- **并行推进不同项目。** 各项目的独立任务在配置的资源允许时同步推进。对同一个任务主线程的执行保持串行。
+
+项目、需求和任务是持久记录。Captain 只在需要时查阅关联资料。遇到需要核对的汇报，你随时可以打开原需求、运行历史或交付证据。
+
+## 设计哲学
+
+### 让需求记录交付结果
+
+需求承载产品说明、资料版本、验收条件和关联任务。任务有自己的交付目标，任务里的勾选项帮助追踪当前进度。正式规格修订保留历史版本，使后续变更能找到当时的要求和实现依据。
+
+### 让同一项工作保有上下文
+
+**Task** 是一项分工，**Run** 是一次执行，**Thread** 是运行方式保留的原生会话。严格续接适用于 Host 上符合条件的 Codex 任务。Tavren 核对原生会话、机器、工作区和 Git 基线，再恢复原线程。线程缺失或环境不匹配会阻塞执行，并显示原因。要继续已交付的任务，使用任务的重新打开操作并指定当前基线提交。
+
+### 用证据说明完成到了哪一步
+
+任务完成记录研发进度。需求正式验收还需要为当前规格选定候选提交，并核对适用的检查证据。例如，规格更新后，旧测试仍可在历史中查阅，新规格则关联适用于当前版本的验证结果。你可以从需求回看对应任务、Git 提交和通过的检查。
+
+### 让知识留得下来，也查得到依据
+
+项目知识保存来源与发布版本。你可以按项目开启 **Dreaming**，让它定期整理新规格、资料和交付证据，生成可审阅的知识候选。操作者可以看来源、发布、拒绝或回滚。已发布的 Markdown 会同步到 Host 上的本地 Git 仓库，保留知识修改历史。
+
+### 把高频操作放在手边
+
+Captain 是日常入口。项目树、工作区标签和活动面板在对话附近。查规格、原生线程和交付证据时再进入详情。macOS 按 `⌘K`，其他平台按 `Ctrl+K`，可以搜索并跳到对应位置。
+
+## 机器和模型账号
+
+|                         | 在哪里运行                                                                   | 怎样登录                                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| **Captain 和 Dreaming** | Tavren Host 负责编排并调用选定的模型服务。                                   | 在 **模型服务** 设置兼容的 API 地址，或显式授权支持的订阅账号。                              |
+| **原生执行者**          | 在有代码的 Mac、Linux 主机或已接入的工作机。工作机上线时自动发现支持的 CLI。 | 复用该工作机服务账号已经持有的 CLI 登录。发现和使用这个 CLI 时沿用现有身份，凭据留在工作机。 |
+
+用内置 SSH 安装接入工作机时，Tavren 会校验经过认证的 SSH 连接返回的 daemon 身份，吻合后自动配对。手动接入或旧版 daemon 首次连接时可能需要核对指纹。已登记的机器断线后会用原身份重连。远程 Host 监听回环地址时，可从 Mac 或 Linux 转发端口访问。
 
 ```sh
-ETA_DATA_DIR="$PWD/var/workbench-dev" bun run workbench:start --port 8790
+ssh -N -L 8787:127.0.0.1:8787 user@server
 ```
 
-## 本地运行时登录与 Captain 模型服务的区别
+## 一次实际验收
 
-Tavren 清晰区分“工作机上的本地 CLI 运行时”与“Captain 主机级模型服务”两类账号边界：
+在独立的 **Delivery Ledger** 试验仓库中，Codex 实现持久化事件队列，两次执行中断后沿用同一个原生线程。Antigravity 交付 CLI 并完成独立审查。两项单元测试和八项独立验收检查通过。随后在 Web 中关联候选提交与测试证据，三条需求验收条件全部通过，并完成正式验收。这次试验使用原生执行者。
 
-- **已连接机器的本地运行时（自动发现，不复制凭据）**：
-  - 主机或守护进程机器上线后，Tavren 会自动探测该机器上已安装的 CLI 运行时（如 Codex、Claude Code、OpenCode、Pi、Antigravity 及自定义 ACP 外部智能体），并展示在 **设置 → 运行方式**。
-  - 本地运行时直接复用该机器服务账号下已有的 CLI 登录状态；Tavren 不会导入、复制或代为刷新本机 CLI 凭据。
-  - 对任意处于“可用”状态的运行时点击 **使用此运行时**，即可进入新建智能体表单并预填该运行时、目标机器及运行时默认模型。
-- **Captain 的独立模型服务**：
-  - Captain 自身的编排对话与项目知识 Dreaming 使用 **设置 → 模型服务** 中配置的模型（OpenAI 兼容接口、Ollama/LM Studio 等本地端点、API Key 或显式授权的订阅账号）。
-  - 在模型服务中选择 **Codex** 时，界面会明确提供「使用已登录的运行时」（跳转到运行方式）与「授权为 Captain 的模型账号」两个选择，绝不在点选时自动触发 OAuth 登录。
+## 文档
 
-## 部署路径与连接工作机
-
-- **可执行文件**：`~/.local/bin/tavren`
-- **后台用户服务**：`dev.tavren.host`（macOS 为 `launchd`，Linux 为 `systemd --user`）
-- **数据目录**：默认位于 `${XDG_DATA_HOME:-$HOME/.local/share}/tavren`，显式设置的 `ETA_DATA_DIR` 优先。若新目录尚未创建且本机已有旧版工作台数据库，Tavren 会继续沿用旧目录以保留既有项目、任务和对话。
-- **通过 SSH 连接工作机**：在 **设置 → 机器** 中使用内置 SSH 安装时，Host 会校验随已认证 SSH 连接回传的精确守护进程公钥注册证明，当前匹配版本无需重复审批；旧版守护进程或手动复制命令安装仍需首次核对终端指纹。安装完成后的状态严格对应 `machines.list` 的实时状态（在线、等待批准或离线）。
-- **远程回环访问**：通过 SSH 端口转发访问远端机器上的 Tavren：
-
-  ```sh
-  ssh -N -L 8787:127.0.0.1:8787 user@server
-  ```
-
-## 常见问题排查
-
-- **页面无法访问**：先请求 `curl -fsS http://127.0.0.1:8787/up`。macOS 运行 `launchctl print "gui/$(id -u)/dev.tavren.host"`，Linux 运行 `journalctl --user -u dev.tavren.host` 查看服务状态与日志。
-- **Web 构建异常**：运行 `bun run workbench:build` 查看具体报错；必要时可通过 `ETA_NSH` 指定匹配版本的 Native Shell。
-- **本地 Codex 运行时不可用**：在对应工作机的服务账号下运行 `codex login status`，并在 **设置 → 机器** 与 **设置 → 运行方式** 确认机器在线且状态可用。
-- **卸载常驻服务**：运行 `~/.local/bin/tavren uninstall-service`。执行数据迁移或恢复前，请先停止占用该数据目录的进程。
-
-## 文档索引
-
-- [安装与常驻部署](INSTALL.md)
-- [运行 Tavren 与连接机器](docs/workbench/run.md)
-- [Captain、需求与任务界面](docs/workbench/ui.md)
-- [项目知识库与 Dreaming](docs/workbench/knowledge.md)
-- [Runner 协作与交付](docs/workbench/runner.md)
-- [GitHub 与 CI 事件集成](docs/workbench/integrations.md)
-- [离线备份与恢复](docs/workbench/backup.md)
-- [开发指南](docs/development.md)
+| 指南                                             | 内容                                       |
+| ------------------------------------------------ | ------------------------------------------ |
+| [安装](INSTALL.md)                               | 在 macOS 和 Linux 构建和注册 Host 服务。   |
+| [运行 Tavren](docs/workbench/run.md)             | 配置模型、接入工作机和排查启动问题。       |
+| [Web 工作台](docs/workbench/ui.md)               | 使用 Captain、需求、任务和执行记录。       |
+| [知识库与 Dreaming](docs/workbench/knowledge.md) | 配置自动整理，查看来源、发布和回滚。       |
+| [Runner](docs/workbench/runner.md)               | 部署可选执行服务，并为任务配置 Crew。      |
+| [GitHub 和 CI](docs/workbench/integrations.md)   | 将外部检查和代码审查关联到项目证据。       |
+| [备份和恢复](docs/workbench/backup.md)           | 保留 Host 数据、交付资料与原生执行上下文。 |
+| [开发](docs/development.md)                      | 在本地构建、检查和测试。                   |
 
 ## 许可与致谢
 
-本项目采用 [MIT 许可](LICENSE) 发布。
-
-Tavren 的 Host 与客户端基础设施源自开源项目 [Eta](https://github.com/0xfe-project/eta) 及其贡献者的工作，谨此致谢。随程序分发的第三方组件适用各自许可，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+Tavren 采用 [MIT 许可证](LICENSE)。感谢 [Eta](https://github.com/0xfe-project/eta) 贡献者提供开源 Host 与客户端基础。随附依赖和许可证见[第三方声明](THIRD_PARTY_NOTICES.md)。

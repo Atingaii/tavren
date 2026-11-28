@@ -1,121 +1,143 @@
 <p align="center">
   <img
     src="apps/client/assets/Tavren-Logo.svg"
-    width="64"
-    height="64"
-    alt="Tavren logo"
-  />
+    width="72"
+    height="72"
+    alt="Tavren"
+  >
 </p>
 
 <h1 align="center">Tavren</h1>
 
 <p align="center">
-  Self-hosted AI engineering workbench centered on Captain, Requirements, Tasks, and Project Knowledge.
+  <strong>One Captain for the work of an engineering team.</strong>
 </p>
 
 <p align="center">
-  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
+  A self-hosted web workbench for taking a requirement from its first brief to verified delivery, and picking up the same work months later.
 </p>
 
----
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#how-the-team-is-organized">How it works</a> ·
+  <a href="#documentation">Docs</a> ·
+  <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-Tavren is a self-hosted engineering workbench where **Captain** acts as your single coordination dialogue across requirements, multi-step tasks, worker machines, and project knowledge. Tasks keep their persistent native threads and verification evidence so follow-up revisions resume in context instead of starting over.
+![Tavren’s web workbench showing a project, a versioned requirement, and its acceptance evidence](docs/assets/tavren-workspace.png)
 
-## Key Capabilities
+## Start with the outcome
 
-- **Captain-first workspace**: One focused primary dialogue with an on-demand **Activity & Pending** inspector for decisions, approvals, active delegations, and deliverables.
-- **Requirements & acceptance tracking**: Manage versioned requirements, source references, acceptance criteria, and linked delivery evidence per project.
-- **Tasks & Runner collaboration**: Track tasks across Board, List, and Plan views with execution logs, persistent native threads, and a read-only live PTY view for Runner crew sessions.
-- **Project Knowledge & Dreaming**: Browse and search project knowledge with source attribution, review or roll back candidate updates, and inspect Dreaming checkpoints and schedules.
-- **Per-project delegation policies**: Control how work is delegated and verified for each project without static overrides.
-- **Multi-machine native runtimes**: Automatically discover installed CLI runtimes on connected machines and dispatch worker agents where your code lives.
+You want a delivery service to retry failed events without sending a duplicate. You tell Captain what should change, link the spec, and identify the checks that would make the change safe to accept.
 
-## Quick Start (macOS & Linux)
+The requirement holds the brief, revisions, and acceptance criteria. Work can be split into implementing the retry queue, wiring the command-line interface, and reviewing the behavior. Codex can implement one task while Antigravity handles another. A review can wait for both tasks. The resulting commit and check results go back to the requirement as evidence.
 
-Prerequisites on macOS or Linux: **Bun 1.4.3**, **Git**, **curl**, and **tar**.
+A week later, you ask Captain to adjust the retry limit. The original task still points to its native thread and earlier runs. For an eligible Codex task on the Host, use the reopen action with the current code baseline to continue the same thread against the revised requirement.
 
-Clone the repository and install dependencies:
+## Quick start
+
+Use macOS or Linux with **Bun 1.4.3**, Git, curl, and tar.
 
 ```sh
 git clone https://github.com/Atingaii/tavren.git
 cd tavren
 bun install --frozen-lockfile
-```
-
-### Persistent Background Service (Recommended)
-
-Build the Web UI, compile the self-contained host binary, install it to `~/.local/bin/tavren`, and register the `dev.tavren.host` user service (`launchd` on macOS, `systemd --user` on Linux):
-
-```sh
 bun run workbench:install
-```
-
-Verify the host is up and open Captain in your browser:
-
-```sh
 curl -fsS http://127.0.0.1:8787/up
 ```
 
-Open: **[http://127.0.0.1:8787/captain](http://127.0.0.1:8787/captain)**
+Open **[Captain](http://127.0.0.1:8787/captain)**. Configure its model under **Settings → Model services**, select that model in Captain, and add a local Git repository as a project. In **Settings → Runtimes**, choose an available CLI to create a worker on that machine. Give Captain a first task with an observable result, such as adding a regression test and bringing back the test output.
 
-### Temporary Source Run
+The installer builds the Web client and Host, installs `~/.local/bin/tavren`, and registers `dev.tavren.host` as a user service with **launchd** on macOS or **systemd** on Linux. For a temporary, foreground evaluation, use `bun run workbench:start` after installing dependencies. Closing the browser leaves the Host running.
 
-To evaluate or run Tavren directly from source without installing a background service:
+## How the team is organized
 
-```sh
-bun run workbench:start
+Tavren borrows the useful part of a matrix organization. **Projects and requirements own delivery. Specialist roles are assigned across projects when needed.** Captain coordinates from one conversation. Workers carry out the assignments in their own execution contexts.
+
+```mermaid
+flowchart TB
+    User["You · goals, decisions, acceptance"] --> Captain["Captain · one coordination conversation"]
+    Captain --> Project["Project · repositories, policies, knowledge"]
+    Project --> Requirement["Requirement · revisions and acceptance"]
+    Requirement --> A["Task · implementation"]
+    Requirement --> B["Task · independent review"]
+    A --> Native["Native worker · persistent thread"]
+    B --> Specialist["Specialist worker or Runner crew"]
+    Native --> Evidence["Delivery · commit and check results"]
+    Specialist --> Evidence
+    Evidence --> Requirement
+    Evidence --> Knowledge["Project knowledge · sources and reviewed updates"]
 ```
 
-You can isolate a separate instance with `--port` and `ETA_DATA_DIR`:
+| Part                        | What it is responsible for                                                                                                                                                                |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **You**                     | Set goals, make business decisions, and confirm formal acceptance where the project requires it.                                                                                          |
+| **Captain**                 | Read project context, help plan work, delegate within project policy, track results, and surface blockers or decisions. The activity panel keeps those items within reach.                |
+| **Project and requirement** | Keep repositories, policies, and knowledge with the project. Keep the brief, documents, revisions, and acceptance with the requirement.                                                   |
+| **Task and native thread**  | Give a worker a specific outcome and a persistent execution context. A role such as reviewer can use the runtime that fits the assignment.                                                |
+| **Runner crew**             | Bring together multiple specialists for a task that needs direct coordination. Tavren can show the crew’s activity and read-only terminal output. Runner is optional and runs separately. |
+| **Host**                    | Record and enforce execution state, dependencies, permissions, thread bindings, and acceptance checks.                                                                                    |
+
+This structure supports three common ways of working.
+
+- **Continue one task.** Ask Captain to follow up on yesterday’s change. An eligible Codex task on the Host can take another run on its saved thread.
+- **Coordinate several roles.** Let implementation, testing, and review run as dependent tasks. For a tighter collaboration, assign a Runner crew to a task and follow its members from that task. A supported mission can continue with its original member sessions.
+- **Move several projects forward.** Work in separate tasks can run concurrently within the configured capacity. Attempts against the same primary task thread are serialized.
+
+Projects, requirements, and tasks are records. Tavren can retrieve the relevant work and sources when Captain needs them. You can open the underlying requirement, run history, or evidence yourself whenever a summary needs a closer look.
+
+## Design decisions
+
+### Make the requirement the record of delivery
+
+A requirement gathers the product brief, linked documents and versions, criteria, and related tasks. A task identifies a piece of work with its own outcome. Checklists show progress within that work. Requirement revisions give a follow-up change an explicit version, so earlier work and evidence remain traceable.
+
+### Give continued work a durable execution context
+
+A **task** is the assignment, a **run** is one attempt, and a **thread** is the provider’s persistent session. They have separate identities. Strict resume applies to eligible Codex tasks on the Host. Tavren uses the saved session, machine, worktree, and Git baseline. A missing thread or a baseline mismatch blocks continuation and surfaces the reason. To reopen previously delivered work, use the task’s reopen action and supply the current base commit.
+
+### Make completion observable
+
+Task completion records progress. Formal requirement acceptance checks the selected candidate commit against evidence for the current revision. For example, an earlier test can remain visible in the history after the requirement changes, while the new revision gets its own applicable evidence. The requirement view links the outcome to the work and the checks that supported it.
+
+### Turn delivery history into project knowledge
+
+Project Knowledge keeps sources and published versions. Opt-in **Dreaming** runs on a project schedule and proposes updates grounded in changes to specs, documents, and evidence. An operator can inspect sources, publish or reject suggestions, and roll back earlier knowledge. Published Markdown is mirrored to a local Git repository for a separate history of knowledge changes.
+
+### Keep the browser focused on the next action
+
+Captain is the usual entry point. The project tree, workspace tabs, and activity panel sit near the conversation. Open a task or a requirement when you need the exact revision, thread, or evidence. On a keyboard, use `⌘K` on macOS or `Ctrl+K` elsewhere to find and open a destination.
+
+## Your machines and model accounts
+
+|                          | Where it runs                                                                                                                 | How it authenticates                                                                                                                                                         |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Captain and Dreaming** | The Tavren Host coordinates the work and calls the configured model service.                                                  | Set up an API-compatible endpoint or explicitly authorize a supported account in **Model services**.                                                                         |
+| **Native workers**       | On the Mac, Linux host, or enrolled worker machine with the code. Tavren discovers supported CLIs when the machine is online. | Reuse the CLI login already available to that machine’s service user. Discovery and using that login keep the credentials on the machine and add no second provider sign-in. |
+
+With built-in SSH enrollment, Tavren checks the daemon identity returned by the authenticated SSH connection and pairs automatically when it matches. Manual enrollment and older daemons can require a first-time fingerprint check. Enrolled machines reconnect with their existing identity. For a Host bound to loopback on another machine, forward its port from your Mac or Linux client.
 
 ```sh
-ETA_DATA_DIR="$PWD/var/workbench-dev" bun run workbench:start --port 8790
+ssh -N -L 8787:127.0.0.1:8787 user@server
 ```
 
-## Runtime Accounts vs. Captain's Model Service
+## A tested delivery
 
-Tavren keeps machine-local CLI runtimes and Captain's host-level model gateway strictly separate:
-
-- **Native runtimes on connected machines (automatic discovery, no credential copying)**:
-  - Whenever the primary host or a connected daemon machine is online, Tavren automatically probes available CLI runtimes (such as Codex, Claude Code, OpenCode, Pi, Antigravity, and configured ACP external agents) and lists them under **Settings › Runtimes**.
-  - Native runtimes reuse the CLI login already present under that machine's service user. Tavren does not import, copy, or refresh native CLI credentials.
-  - Select **Use this runtime** on any available runtime to create a worker agent prefilled with that runtime, machine, and native default model.
-- **Captain's built-in model service**:
-  - Captain's own coordination turns and project Knowledge Dreaming use a model configured under **Settings › Model services** (OpenAI-compatible APIs, local endpoints such as Ollama/LM Studio, gateway API keys, or an explicitly authorized account).
-  - Selecting **Codex** under **Model services** lets you choose explicitly between jumping to your signed-in native runtime under **Runtimes** or starting device-code authorization for Captain's model account; it never triggers OAuth automatically.
-
-## Deployed Paths & Machine Onboarding
-
-- **Installed binary**: `~/.local/bin/tavren`
-- **Background service**: `dev.tavren.host` (`launchd` user agent on macOS, `systemd --user` unit on Linux)
-- **Data directory**: `${XDG_DATA_HOME:-$HOME/.local/share}/tavren` by default, or `ETA_DATA_DIR` when explicitly set. If the new directory does not yet exist and an earlier local workbench database is present, Tavren continues reading the existing directory so projects, tasks, and conversations are preserved.
-- **Connecting machines over SSH**: Under **Settings › Machines**, built-in SSH setup validates the exact public daemon enrollment proof carried over the authenticated SSH connection, allowing a current matching daemon to connect without repeated approval. Older daemons or a manually copied enrollment command require first-time fingerprint verification. Live status in the install view follows `machines.list` (`online`, `awaiting approval`, or `offline`).
-- **Accessing a remote host from macOS/Linux**: Forward the loopback port over SSH:
-
-  ```sh
-  ssh -N -L 8787:127.0.0.1:8787 user@server
-  ```
-
-## Troubleshooting
-
-- **Host not reachable**: Check `curl -fsS http://127.0.0.1:8787/up`, then inspect service status with `launchctl print "gui/$(id -u)/dev.tavren.host"` (macOS) or `journalctl --user -u dev.tavren.host` (Linux).
-- **Web build issues**: Run `bun run workbench:build` to inspect build errors. Set `ETA_NSH` if pointing to a local matching Native Shell binary.
-- **Native Codex runtime unavailable**: Run `codex login status` under the target machine's service account, verify the machine is online under **Settings › Machines**, and check **Settings › Runtimes**.
-- **Remove the background service**: Run `~/.local/bin/tavren uninstall-service`. Stop any process using the data directory before backing up or restoring data.
+In an isolated **Delivery Ledger** repository, Codex implemented a persistent event queue, resumed its original native thread after two interruptions, and Antigravity delivered the CLI and completed a separate review. The exercise passed two unit tests and eight independent acceptance checks. The Web UI recorded evidence against a Git commit and completed formal acceptance with all three criteria satisfied. This exercise used native workers.
 
 ## Documentation
 
-- [Installation & persistent deployment](INSTALL.md)
-- [Running Tavren & connecting machines](docs/workbench/run.md)
-- [Captain, Requirements & Tasks UI](docs/workbench/ui.md)
-- [Project Knowledge & Dreaming](docs/workbench/knowledge.md)
-- [Runner collaboration & delivery](docs/workbench/runner.md)
-- [GitHub & CI integrations](docs/workbench/integrations.md)
-- [Offline backup & restore](docs/workbench/backup.md)
-- [Development guide](docs/development.md)
+| Guide                                                 | What it covers                                                       |
+| ----------------------------------------------------- | -------------------------------------------------------------------- |
+| [Installation](INSTALL.md)                            | Build and install the Host service on macOS or Linux.                |
+| [Running Tavren](docs/workbench/run.md)               | Configure models, connect worker machines, and troubleshoot startup. |
+| [Web workbench](docs/workbench/ui.md)                 | Use Captain, requirements, tasks, and execution history.             |
+| [Knowledge and Dreaming](docs/workbench/knowledge.md) | Schedule project knowledge work and review or roll back changes.     |
+| [Runner](docs/workbench/runner.md)                    | Install the optional execution service and configure a crew.         |
+| [GitHub and CI](docs/workbench/integrations.md)       | Link external checks and code review to project evidence.            |
+| [Backup and restore](docs/workbench/backup.md)        | Preserve the Host’s data, artifacts, and native execution context.   |
+| [Development](docs/development.md)                    | Build, check, and test the repository locally.                       |
 
-## License & Acknowledgements
+## License and acknowledgements
 
-Tavren is released under the [MIT License](LICENSE).
-
-Tavren builds upon the open-source host and client foundation originally created by the [Eta](https://github.com/0xfe-project/eta) contributors. Bundled third-party components remain subject to their respective licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Tavren is released under the [MIT License](LICENSE). Thanks to the [Eta](https://github.com/0xfe-project/eta) contributors for the open-source host and client foundation. See [Third-party notices](THIRD_PARTY_NOTICES.md) for bundled dependencies and their licenses.
