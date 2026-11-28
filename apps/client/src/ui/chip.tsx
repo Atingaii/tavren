@@ -2,7 +2,7 @@ import type { ViewStyle } from "nsh";
 import type { IconName } from "../components/icons";
 import { View } from "nsh";
 import { colors, row } from "../components/theme";
-import { icon, space, weight } from "../components/tokens";
+import { icon, radius, space, weight } from "../components/tokens";
 import { createPressable } from "./behaviors";
 import { Icon, Label } from "./text";
 
@@ -41,7 +41,7 @@ export function Chip(props: {
         ? c().warningFill
         : tone() === "red"
           ? c().redFill
-          : c().selected;
+          : c().surface;
   const borderColor = () =>
     props.selected
       ? c().ink
@@ -51,7 +51,7 @@ export function Chip(props: {
           ? c().warning
           : tone() === "red"
             ? c().red
-            : c().strong;
+            : c().border;
   const textTone = () =>
     tone() === "blue"
       ? "blue"
@@ -68,6 +68,7 @@ export function Chip(props: {
         height: space[24],
         paddingLeft: space[8],
         paddingRight: props.onRemove ? space[4] : space[8],
+        borderRadius: radius.full,
         borderWidth: 1,
         borderColor: borderColor(),
         backgroundColor: bg(),

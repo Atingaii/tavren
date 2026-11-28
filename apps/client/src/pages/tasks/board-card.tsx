@@ -4,7 +4,14 @@ import type { taskDropZones } from "./drag";
 import { View } from "nsh";
 import { colors, Compact, Icon, Label, row } from "../../components";
 import { dotSize } from "../../components/status-dot";
-import { border, icon, opacity, radius, space } from "../../components/tokens";
+import {
+  border,
+  icon,
+  opacity,
+  radius,
+  shadow,
+  space,
+} from "../../components/tokens";
 import { uiText } from "../../i18n";
 import { useHost } from "../../services/host";
 import { ownerLine } from "./creator";
@@ -108,9 +115,9 @@ export function BoardCard(props: {
               left: 3,
               right: 0,
               bottom: 0,
-              borderRadius: radius.sm,
+              borderRadius: radius.md,
               borderWidth: 1,
-              borderColor: c().strong,
+              borderColor: c().border,
               backgroundColor: c().canvas,
             }}
           />
@@ -125,14 +132,14 @@ export function BoardCard(props: {
           hoverStyle={{ borderColor: c().strong }}
           activeStyle={{ borderColor: c().strong }}
           style={{
-            paddingVertical: space[8],
+            paddingVertical: space[12],
             paddingHorizontal: space[12],
             gap: tablet()
               ? isParent() || cancelled()
                 ? space[4]
                 : space[2]
-              : space[4],
-            borderRadius: radius.sm,
+              : space[8],
+            borderRadius: radius.md,
             borderWidth: 1,
             borderLeftWidth:
               props.task.status === "blocked" ||
@@ -152,6 +159,7 @@ export function BoardCard(props: {
                       ? c().strong
                       : c().border,
             backgroundColor: c().canvas,
+            boxShadow: [shadow.float],
             cursor: props.draggable ? "grab" : "pointer",
             opacity: props.drag.active() === props.task.id ? opacity.muted : 1,
           }}
@@ -231,8 +239,8 @@ export function BoardCard(props: {
                     tone="warning"
                     style={{
                       backgroundColor: c().warningFill,
-                      paddingHorizontal: space[4],
-                      borderRadius: radius.sm,
+                      paddingHorizontal: space[8],
+                      borderRadius: radius.full,
                     }}
                   >
                     {uiText("forYouToCheck")}
@@ -253,7 +261,7 @@ export function BoardCard(props: {
                       style={{
                         width: dotSize,
                         height: dotSize,
-                        borderRadius: radius.sm,
+                        borderRadius: radius.full,
                         backgroundColor: c().blue,
                       }}
                     />
@@ -290,6 +298,7 @@ export function BoardCard(props: {
                     style={{
                       flex: 1,
                       height: space[4],
+                      borderRadius: radius.full,
                       backgroundColor: progressColor(task().status, c()),
                     }}
                   />
@@ -304,7 +313,7 @@ export function BoardCard(props: {
                       width: dotSize,
                       height: dotSize,
                       marginTop: space[4],
-                      borderRadius: radius.sm,
+                      borderRadius: radius.full,
                       backgroundColor: c().blue,
                     }}
                   />
@@ -354,9 +363,10 @@ export function BoardCard(props: {
                   marginTop: tablet() ? 0 : space[2],
                   paddingVertical: tablet() ? 1 : space[2],
                   paddingHorizontal: tablet() ? space[4] : space[8],
-                  borderRadius: radius.sm,
+                  borderRadius: radius.md,
                   borderWidth: 1,
-                  borderColor: c().strong,
+                  borderColor: c().border,
+                  backgroundColor: c().surface,
                 }}
               >
                 <Icon name="lock" size={icon.sm} />
@@ -435,9 +445,10 @@ function BlockedAction(props: {
         alignSelf: props.stretch ? "stretch" : "flex-start",
         paddingVertical: props.stretch ? space[2] : space[4],
         paddingHorizontal: props.stretch ? space[4] : space[8],
-        borderRadius: radius.sm,
+        borderRadius: radius.md,
         borderWidth: 1,
-        borderColor: c().strong,
+        borderColor: c().border,
+        backgroundColor: c().surface,
         cursor: "pointer",
       }}
     >

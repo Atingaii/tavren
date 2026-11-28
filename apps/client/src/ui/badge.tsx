@@ -22,7 +22,7 @@ export function StatusDot(props: {
       style={{
         width: props.size ?? dotSize,
         height: props.size ?? dotSize,
-        borderRadius: radius.sm,
+        borderRadius: radius.full,
         backgroundColor: props.color,
         opacity: props.opacity ?? 1,
         flexShrink: 0,
@@ -69,11 +69,11 @@ export function Badge(props: {
     <View
       style={{
         ...row,
-        paddingVertical: 1,
-        paddingLeft: hasLeading() ? space[4] : space[4],
-        paddingRight: space[4],
+        paddingVertical: space[2],
+        paddingLeft: hasLeading() ? space[8] : space[8],
+        paddingRight: space[8],
         gap: space[4],
-        borderRadius: radius.sm,
+        borderRadius: radius.full,
         flexShrink: 0,
         backgroundColor: outline() ? c().canvas : c()[palette().fill],
         borderWidth: 1,
@@ -106,12 +106,12 @@ export function Kbd(props: { keys: string; style?: ViewStyle }) {
       style={{
         ...row,
         justifyContent: "center",
-        paddingHorizontal: space[4],
-        paddingVertical: 1,
+        paddingHorizontal: space[8],
+        paddingVertical: space[2],
         borderRadius: radius.sm,
         borderWidth: 1,
-        borderColor: c().strong,
-        backgroundColor: c().canvas,
+        borderColor: c().border,
+        backgroundColor: c().surface,
         flexShrink: 0,
         ...props.style,
       }}

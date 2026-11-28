@@ -2,7 +2,7 @@ import type { Navigation } from "./routes";
 import { View } from "nsh";
 import { colors, focusRing, sizes } from "../components";
 import { StatusDot } from "../components/status-dot";
-import { avatar, border, space } from "../components/tokens";
+import { avatar, radius, space } from "../components/tokens";
 import { useText } from "../i18n";
 import { taskNeedsAttention } from "../pages/tasks/status";
 import { useHost } from "../services/host";
@@ -50,10 +50,9 @@ export function TabletRail(props: Navigation) {
         style={{
           position: "relative",
           height: captainHeight,
-          borderLeftWidth: props.page === "captain" ? border.thick : 0,
-          borderLeftColor: props.page === "captain" ? c().blue : "transparent",
+          borderRadius: radius.md,
           backgroundColor:
-            props.page === "captain" ? c().selected : "transparent",
+            props.page === "captain" ? c().blueFill : "transparent",
           alignItems: "center",
           justifyContent: "center",
           cursor: "pointer",

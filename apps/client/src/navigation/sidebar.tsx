@@ -79,16 +79,11 @@ export function NavItem(props: {
           : phone()
             ? itemHeight.phone
             : itemHeight.rail,
-        width: phone() ? phoneItemWidth : "100%",
+        width: phone() ? phoneItemWidth : undefined,
         flexShrink: 0,
-        paddingLeft: wide()
-          ? props.selected
-            ? space[12] - border.thick
-            : space[12]
-          : 0,
-        paddingRight: wide() ? space[12] : 0,
-        borderLeftWidth: wide() && props.selected ? border.thick : 0,
-        borderLeftColor: wide() && props.selected ? c().blue : "transparent",
+        marginHorizontal: wide() ? space[8] : 0,
+        paddingHorizontal: wide() ? space[8] : 0,
+        borderRadius: wide() ? radius.md : radius.md,
         gap: wide() ? space[8] : space[4],
         backgroundColor:
           props.selected && !phone() ? c().selected : "transparent",
@@ -136,16 +131,16 @@ export function NavItem(props: {
           style={
             wide()
               ? {
-                  paddingHorizontal: space[4],
+                  paddingHorizontal: space[8],
                   paddingVertical: 1,
-                  borderRadius: radius.sm,
+                  borderRadius: radius.full,
                   backgroundColor: c().warningFill,
                 }
               : {
                   position: "absolute",
                   height: badgeHeight,
                   minWidth: badgeHeight,
-                  borderRadius: radius.sm,
+                  borderRadius: radius.full,
                   textAlign: "center",
                   top: phone() ? 8 : 4,
                   left: phone() ? "56%" : "62%",
@@ -299,11 +294,9 @@ export function DesktopSidebar(
               style={{
                 ...row,
                 justifyContent: "space-between",
-                height: space[24],
+                height: space[32],
                 paddingHorizontal: space[12],
                 gap: space[8],
-                borderBottomWidth: 1,
-                borderColor: c().border,
               }}
             >
               <Caption
@@ -318,7 +311,11 @@ export function DesktopSidebar(
               style={{ maxHeight: expandedProjectsMaxHeight }}
               scrollbar={false}
             >
-              <View role="tree" accessibilityLabel={uiText("projectTreeLabel")}>
+              <View
+                role="tree"
+                accessibilityLabel={uiText("projectTreeLabel")}
+                style={{ paddingBottom: space[4], gap: space[2] }}
+              >
                 <Each of={visibleProjects()} key={(project) => project.id}>
                   {(project) => {
                     const selected = () =>
@@ -331,8 +328,7 @@ export function DesktopSidebar(
                         <View
                           style={{
                             ...row,
-                            borderBottomWidth: border.hair,
-                            borderColor: c().border,
+                            paddingRight: space[4],
                           }}
                         >
                           <If
@@ -391,9 +387,9 @@ export function DesktopSidebar(
                               flex: 1,
                               minWidth: 0,
                               gap: space[2],
-                              paddingVertical: space[4],
+                              paddingVertical: space[8],
                               paddingHorizontal: space[8],
-                              borderRadius: radius.lg,
+                              borderRadius: radius.md,
                               backgroundColor: selected()
                                 ? c().selected
                                 : "transparent",
@@ -476,8 +472,9 @@ export function DesktopSidebar(
                                     ...row,
                                     height: space[32],
                                     gap: space[8],
+                                    marginRight: space[8],
                                     paddingHorizontal: space[8],
-                                    borderRadius: radius.lg,
+                                    borderRadius: radius.md,
                                     backgroundColor:
                                       props.selected === session().id
                                         ? c().selected
@@ -525,10 +522,11 @@ export function DesktopSidebar(
                   ...row,
                   justifyContent: "space-between",
                   height: space[32],
-                  paddingHorizontal: space[12],
+                  marginHorizontal: space[8],
+                  marginBottom: space[4],
+                  paddingHorizontal: space[8],
+                  borderRadius: radius.md,
                   gap: space[8],
-                  borderBottomWidth: 1,
-                  borderColor: c().border,
                   cursor: "pointer",
                 }}
               >
@@ -587,7 +585,7 @@ export function DesktopSidebar(
             </If>
           </View>
           <If when={opsExpanded()}>
-            <View style={{ paddingBottom: space[4] }}>
+            <View style={{ paddingBottom: space[8], gap: space[2] }}>
               <Each of={secondarySections}>
                 {(item) => (
                   <NavItem

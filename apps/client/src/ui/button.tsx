@@ -110,14 +110,14 @@ export function Button(props: {
         flexShrink: 0,
         height: size(),
         minWidth: size(),
-        paddingHorizontal: props.iconOnly ? space[4] : space[8],
-        borderRadius: radius.sm,
+        paddingHorizontal: props.iconOnly ? space[4] : space[12],
+        borderRadius: radius.md,
         borderWidth: ghost() ? 0 : 1,
         borderColor: props.selected
           ? color().ink
           : primary()
             ? color().button
-            : color().strong,
+            : color().border,
         // A ghost button is bare text on whatever it sits on.
         backgroundColor: primary()
           ? color().button

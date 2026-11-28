@@ -46,6 +46,7 @@ import {
   icon,
   opacity,
   radius,
+  shadow,
   space,
   weight,
 } from "../../components/tokens";
@@ -129,9 +130,11 @@ function ComposerShell(props: { phone: boolean }) {
       <View
         style={{
           height: height(),
-          borderRadius: radius.md,
+          borderRadius: radius.lg,
           borderWidth: 1,
           borderColor: c().border,
+          backgroundColor: c().canvas,
+          boxShadow: [shadow.float],
         }}
       />
     </View>
@@ -512,9 +515,10 @@ function ComposerBody(
         style={{
           position: "relative",
           borderWidth: 1,
-          borderRadius: radius.md,
+          borderRadius: radius.lg,
           borderColor: editor.focused() ? c().blue : c().border,
           backgroundColor: c().canvas,
+          boxShadow: [shadow.float],
           opacity: offline() ? opacity.disabled : 1,
           pointerEvents: offline() ? "none" : undefined,
         }}

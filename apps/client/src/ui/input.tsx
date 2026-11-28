@@ -95,15 +95,11 @@ export function Field(
         fontFamily: fontFamily(fonts().interface),
         ...textStyle(type(props.compact ? "small" : "body")),
         height: props.compact ? control.md : space[32],
-        paddingHorizontal: space[8],
+        paddingHorizontal: space[12],
         paddingVertical: props.compact ? 0 : space[4],
         borderWidth: 1,
-        borderColor: props.invalid
-          ? color().red
-          : props.compact
-            ? color().strong
-            : color().border,
-        borderRadius: radius.sm,
+        borderColor: props.invalid ? color().red : color().border,
+        borderRadius: radius.md,
         ...(props.multiline ? { overflow: "hidden" as const } : {}),
         ...props.style,
       }}

@@ -3,7 +3,7 @@ import { reduceMotion } from "nsh";
 import { Popover as BasePopover } from "nsh/base";
 import { menuMotion } from "../components/motion";
 import { colors } from "../components/theme";
-import { shadow, space } from "../components/tokens";
+import { radius, shadow, space } from "../components/tokens";
 
 /**
  * Anchored popover wrapping `nsh/base` `Popover` with eta's square tokens and `menuMotion`
@@ -33,6 +33,8 @@ export function Popover(props: {
       margin={props.margin ?? space[8]}
       onOpenChange={(event) => props.onOpenChange(event.open)}
       popupStyle={{
+        borderRadius: radius.lg,
+        overflow: "hidden",
         borderWidth: 1,
         borderColor: c().border,
         backgroundColor: c().canvas,

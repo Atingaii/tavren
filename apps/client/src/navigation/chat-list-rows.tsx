@@ -6,7 +6,7 @@ import { colors, focusRing, Label, row, RowChevron } from "../components";
 import { AgentFace } from "../components/agent-face";
 import { touchScreen } from "../components/menu";
 import { StatusDot } from "../components/status-dot";
-import { avatar, border, space, weight } from "../components/tokens";
+import { avatar, radius, space, weight } from "../components/tokens";
 import { relativeTime, useHost } from "../services/host";
 import { MonoChip } from "../ui";
 import { RailEntry } from "./rail-controls";
@@ -55,18 +55,15 @@ export function GroupRow(props: {
       style={{
         minHeight: phone() ? groupRowHeight.phone : groupRowHeight.regular,
         flexShrink: 0,
-        paddingLeft: phone()
-          ? space[16]
-          : props.selected
-            ? space[12] - border.thick
-            : space[12],
-        paddingRight: space[12],
+        marginHorizontal: phone() ? 0 : space[8],
+        marginVertical: phone() ? 0 : space[2],
+        paddingLeft: phone() ? space[16] : space[8],
+        paddingRight: phone() ? space[12] : space[8],
         paddingTop: phone() ? 0 : space[8],
         paddingBottom: phone() ? 0 : space[8],
         gap: phone() ? space[12] : space[4],
-        borderLeftWidth: !phone() && props.selected ? border.thick : 0,
-        borderLeftColor: !phone() && props.selected ? c().blue : "transparent",
-        borderBottomWidth: 1,
+        borderRadius: phone() ? 0 : radius.md,
+        borderBottomWidth: phone() ? 1 : 0,
         borderColor: c().border,
         cursor: "pointer",
         backgroundColor: props.selected ? c().selected : "transparent",

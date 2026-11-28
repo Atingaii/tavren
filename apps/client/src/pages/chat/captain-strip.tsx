@@ -5,7 +5,13 @@ import type {
 import { View } from "nsh";
 import { colors, focusRing, Label, row } from "../../components";
 import { StatusDot } from "../../components/status-dot";
-import { border, control, space, weight } from "../../components/tokens";
+import {
+  border,
+  control,
+  radius,
+  space,
+  weight,
+} from "../../components/tokens";
 import { uiText } from "../../i18n";
 import { useHost } from "../../services/host";
 import { isActiveRunStatus } from "../tasks/run-log";
@@ -75,9 +81,9 @@ export function CaptainStrip(props: {
         style={{
           ...row,
           flexWrap: "wrap",
-          gap: space[4],
+          gap: space[8],
           paddingHorizontal: props.phone ? space[12] : space[16],
-          paddingVertical: space[4],
+          paddingVertical: space[8],
           borderBottomWidth: border.hair,
           borderColor: c().border,
           backgroundColor: c().surface,
@@ -138,13 +144,17 @@ function StripChip(props: {
       role="button"
       accessibilityLabel={props.label}
       onPress={props.onPress}
-      hoverStyle={{ backgroundColor: c().selected }}
+      hoverStyle={{ borderColor: c().strong, backgroundColor: c().selected }}
       focusVisibleStyle={focusRing(c(), "inset")}
       style={{
         ...row,
         gap: space[8],
-        paddingHorizontal: space[8],
+        paddingHorizontal: space[12],
         minHeight: props.phone ? control.touch : control.md,
+        borderRadius: radius.full,
+        borderWidth: border.hair,
+        borderColor: c().border,
+        backgroundColor: c().canvas,
         cursor: "pointer",
       }}
     >

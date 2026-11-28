@@ -2,7 +2,7 @@ import type { ViewStyle } from "nsh";
 import type { TextVariant } from "../components/theme";
 import { View } from "nsh";
 import { colors, focusRing, row } from "../components/theme";
-import { border, radius, space, weight } from "../components/tokens";
+import { border, radius, shadow, space, weight } from "../components/tokens";
 import { createRovingFocus } from "./behaviors";
 import { Label } from "./text";
 
@@ -96,13 +96,9 @@ export function Tabs<T extends string>(props: {
                   ? {
                       ...row,
                       height: space[32],
-                      paddingLeft: active()
-                        ? space[12] - border.thick
-                        : space[12],
-                      paddingRight: space[12],
-                      borderLeftWidth: active() ? border.thick : 0,
-                      borderLeftColor: active() ? c().blue : "transparent",
-                      backgroundColor: active() ? c().selected : c().canvas,
+                      paddingHorizontal: space[12],
+                      borderRadius: radius.md,
+                      backgroundColor: active() ? c().selected : "transparent",
                       cursor: option().disabled ? "default" : "pointer",
                     }
                   : {
@@ -186,10 +182,12 @@ export function Segmented<T extends string>(props: {
         ...row,
         alignItems: "stretch",
         height: props.height ?? space[24],
-        borderRadius: radius.sm,
+        padding: props.bordered === false ? 0 : space[2],
+        gap: space[2],
+        borderRadius: radius.md,
         borderWidth: props.bordered === false ? 0 : 1,
         borderColor: props.strong ? c().strong : c().border,
-        backgroundColor: props.bordered === false ? undefined : c().canvas,
+        backgroundColor: props.bordered === false ? undefined : c().surface,
         overflow: "hidden",
         flexShrink: 0,
       }}
@@ -219,11 +217,14 @@ export function Segmented<T extends string>(props: {
               style={{
                 ...row,
                 paddingHorizontal: props.paddingHorizontal ?? space[8],
+                borderRadius: radius.sm,
                 backgroundColor: active()
                   ? props.subtle
                     ? c().canvas
                     : c().button
                   : undefined,
+                boxShadow:
+                  active() && props.subtle ? [shadow.float] : undefined,
                 cursor: option().disabled ? "default" : "pointer",
               }}
             >

@@ -16,6 +16,7 @@ import {
   control,
   icon,
   opacity,
+  radius,
   shadow,
   space,
   weight,
@@ -82,11 +83,13 @@ export function ActionMenu(props: {
       sheetStyle={{ minHeight: menuSheetMinHeight }}
       popupStyle={{
         width: props.popupWidth ?? menuWidth,
-        paddingVertical: props.lifted ? space[4] : 0,
+        paddingVertical: space[4],
+        borderRadius: radius.lg,
+        overflow: "hidden",
         borderWidth: 1,
-        borderColor: c().strong,
+        borderColor: c().border,
         backgroundColor: c().canvas,
-        boxShadow: props.lifted ? [shadow.popover] : undefined,
+        boxShadow: [shadow.popover],
       }}
       sheetHeader={
         <If when={props.sheetTitle}>
@@ -134,8 +137,9 @@ export function ActionMenu(props: {
             gap: space[8],
             cursor: props.disabled ? "default" : "pointer",
             opacity: props.disabled ? opacity.disabled : undefined,
+            borderRadius: radius.md,
             borderWidth: value() ? 1 : 0,
-            borderColor: c().strong,
+            borderColor: c().border,
             ...(pressed()
               ? {
                   outlineWidth: 1,

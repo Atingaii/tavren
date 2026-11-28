@@ -13,78 +13,78 @@ import "../../assets/AKRDWGSCNFM-Light.woff2";
 import "../../assets/AKRDWGSCNFM-Bold.woff2";
 
 export const light = {
-  /** Cool neutral off-white primary pane canvas (zero warm wash). */
-  canvas: "#f7f9fc",
-  /** Close-elevation cool mineral slate chrome for workspace strip, navigator, and inspector. */
-  surface: "#edf1f7",
-  selected: "#dfe6f2",
-  /** High-contrast deep slate ink. */
-  ink: "#0f1520",
-  muted: "#5c687c",
-  mutedInk: "#364152",
-  faint: "#8794a8",
-  /** Quiet hairline divider between edge-to-edge panes and high-density rows. */
-  border: "#d4dce8",
-  /** Control and keycap edge border. */
-  strong: "#b3c0d4",
-  button: "#141a24",
-  buttonInk: "#f7f9fc",
-  /** Restrained Tavren Cobalt: reserved strictly for focus, active tab/selection edges, and live work. */
-  blue: "#1a62d6",
-  blueFill: "#e4eefc",
-  green: "#16794b",
-  greenFill: "#e2f4eb",
-  /** Semantic warning state. */
-  warning: "#b26a0c",
-  warningInk: "#8a4e05",
-  warningFill: "#fbf0da",
-  warningLine: "#b26a0c66",
-  red: "#c92c38",
-  redFill: "#fce8ea",
-  /** Keyboard focus ring in Tavren Cobalt. */
-  ring: "#1a62d6",
+  /** Warm alabaster studio canvas: crisp, low-glare reading surface for long engineering sessions. */
+  canvas: "#faf9f7",
+  /** Tactile warm stone chrome for workspace bar, rail, navigator, and kanban trays. */
+  surface: "#f3f1ed",
+  selected: "#e9e5de",
+  /** Deep carbon ink with high contrast and zero harsh pure-black edge. */
+  ink: "#161514",
+  muted: "#78736c",
+  mutedInk: "#494641",
+  faint: "#a49e96",
+  /** Whisper-quiet hairline divider between panes and elevated cards. */
+  border: "#e6e2da",
+  /** Tactile control and keycap border. */
+  strong: "#cfc9bf",
+  button: "#181715",
+  buttonInk: "#faf9f7",
+  /** Precision Tavren Cobalt: reserved for keyboard focus, active destinations, and live execution. */
+  blue: "#2358d9",
+  blueFill: "#e8effd",
+  green: "#157a47",
+  greenFill: "#e4f5ec",
+  /** Warm ochre semantic warning state. */
+  warning: "#b4650a",
+  warningInk: "#8c4c06",
+  warningFill: "#fcf1db",
+  warningLine: "#b4650a52",
+  red: "#cc2b36",
+  redFill: "#fce9ea",
+  /** Keyboard focus ring in Precision Cobalt. */
+  ring: "#2358d9",
   /** Subtle hover/press wash between canvas and selected. */
-  selectedSoft: "#dfe6f288",
+  selectedSoft: "#e9e5de88",
   /** Faint foreground overlay wash. */
-  overlay: "#0f152008",
+  overlay: "#16151408",
   /** Desktop dialog scrim. */
-  scrim: "#0f152026",
+  scrim: "#16151428",
   /** Phone sheet and tablet drawer scrim. */
-  sheetScrim: "#0f15203d",
+  sheetScrim: "#16151442",
   /** Search match highlight. */
-  highlight: "#f3df98",
+  highlight: "#f6e29c",
 };
 
 const dark: typeof light = {
-  /** Smoked-obsidian primary pane canvas. */
-  canvas: "#0b0d11",
-  /** Close-elevation smoked charcoal chrome for workspace strip, navigator, and inspector. */
-  surface: "#101319",
-  selected: "#181e29",
-  ink: "#e6ecf5",
-  muted: "#79869b",
-  mutedInk: "#b0bccd",
-  faint: "#515d70",
-  border: "#1f2633",
-  strong: "#2f394c",
-  button: "#e6ecf5",
-  buttonInk: "#0b0d11",
-  blue: "#4c9aff",
-  blueFill: "#12233d",
-  green: "#3cb878",
-  greenFill: "#10271c",
-  warning: "#d89b2d",
-  warningInk: "#eab85e",
-  warningFill: "#261e0e",
-  warningLine: "#d89b2d66",
-  red: "#e6545a",
-  redFill: "#2c1316",
-  ring: "#4c9aff",
-  selectedSoft: "#181e2990",
-  overlay: "#e6ecf50a",
-  scrim: "#00000066",
-  sheetScrim: "#07090db8",
-  highlight: "#4d3e14",
+  /** Neutral smoked-carbon studio canvas (zero blue-navy cast). */
+  canvas: "#0e0e10",
+  /** Layered charcoal chrome for workspace bar, rail, navigator, and kanban trays. */
+  surface: "#151518",
+  selected: "#202026",
+  ink: "#f1f0ec",
+  muted: "#827f78",
+  mutedInk: "#b3b0a8",
+  faint: "#58554f",
+  border: "#24242b",
+  strong: "#363640",
+  button: "#f1f0ec",
+  buttonInk: "#0e0e10",
+  blue: "#5c9aff",
+  blueFill: "#15243d",
+  green: "#3cc984",
+  greenFill: "#11281d",
+  warning: "#e4a338",
+  warningInk: "#f0be67",
+  warningFill: "#281f0f",
+  warningLine: "#e4a33859",
+  red: "#f05c63",
+  redFill: "#2e1518",
+  ring: "#5c9aff",
+  selectedSoft: "#20202699",
+  overlay: "#f1f0ec0a",
+  scrim: "#00000070",
+  sheetScrim: "#08080ac2",
+  highlight: "#4e3f16",
 };
 
 export const Palette = context<() => typeof light>(() => light);

@@ -48,8 +48,8 @@ export const tracked = (step: keyof typeof tracking, size: number) =>
 /** Border widths. */
 export const border = { hair: 1, thick: 2 } as const;
 
-/** Corner radii: crisp terminal-workbench geometry (mostly rectangular controls, subtle dialog corners). */
-export const radius = { none: 0, sm: 2, md: 4, lg: 6, full: 999 } as const;
+/** Corner radii: modern tactile studio geometry across controls, cards, and floating sheets. */
+export const radius = { none: 0, sm: 6, md: 8, lg: 12, full: 999 } as const;
 
 /** A view drawn faded: `disabled` (what cannot be used now), `muted` (what is there but not the
  * point). */
@@ -62,8 +62,8 @@ export const layer = { sticky: 10, modal: 100, toast: 1000 } as const;
 /** A shadow, as a `boxShadow` entry: `popover` for menus and popovers, `float` for what floats
  * over content (a toast, a floating button). The colours are today's, the same in both themes. */
 export const shadow = {
-  popover: { x: 0, y: 8, blur: 24, color: "#0000001f" },
-  float: { x: 0, y: 4, blur: 16, color: "#0a0a0a14" },
+  popover: { x: 0, y: 12, blur: 32, color: "#00000024" },
+  float: { x: 0, y: 2, blur: 10, color: "#00000012" },
 } as const;
 
 /** The keyboard focus ring (its colour is the palette's `ring`): `ring` 2px outside the view,

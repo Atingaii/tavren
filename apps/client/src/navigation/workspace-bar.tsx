@@ -17,6 +17,7 @@ import {
   control,
   icon,
   radius,
+  shadow,
   space,
   weight,
 } from "../components/tokens";
@@ -110,10 +111,11 @@ export function DesktopWorkspaceBar(props: {
           height: control.lg,
           paddingHorizontal: space[12],
           gap: space[8],
-          borderRadius: radius.lg,
+          borderRadius: radius.md,
           borderWidth: border.hair,
           borderColor: c().border,
           backgroundColor: c().canvas,
+          boxShadow: [shadow.float],
           cursor: "pointer",
         }}
       >
@@ -188,7 +190,7 @@ export function DesktopWorkspaceRail(
         gap: space[4],
         borderRightWidth: border.hair,
         borderColor: c().border,
-        backgroundColor: c().canvas,
+        backgroundColor: c().surface,
       }}
     >
       <WorkspaceDestination
@@ -262,7 +264,7 @@ function WorkspaceDestination(props: {
         flexShrink: 0,
         alignItems: "center",
         justifyContent: "center",
-        borderRadius: radius.lg,
+        borderRadius: radius.md,
         backgroundColor: props.selected ? c().blueFill : "transparent",
         cursor: "pointer",
       }}
@@ -308,8 +310,8 @@ function WorkspaceDestination(props: {
             position: "absolute",
             top: space[2],
             right: space[2],
-            paddingHorizontal: space[2],
-            borderRadius: radius.sm,
+            paddingHorizontal: space[4],
+            borderRadius: radius.full,
             backgroundColor: c().warningFill,
           }}
         >

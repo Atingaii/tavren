@@ -487,9 +487,9 @@ export function CommandSwitcher(props: CommandSwitcherProps) {
                       style={{
                         ...row,
                         height: switcherRowHeight,
-                        marginHorizontal: space[4],
-                        paddingHorizontal: space[8],
-                        borderRadius: radius.lg,
+                        marginHorizontal: space[8],
+                        paddingHorizontal: space[12],
+                        borderRadius: radius.md,
                         gap: space[8],
                         backgroundColor: selected() ? c().selected : c().canvas,
                         cursor: "pointer",
@@ -536,10 +536,11 @@ export function CommandSwitcher(props: CommandSwitcherProps) {
           style={{
             ...row,
             gap: space[8],
-            height: control.md,
+            height: control.lg,
             paddingHorizontal: space[12],
             borderTopWidth: border.hair,
             borderColor: c().border,
+            backgroundColor: c().surface,
           }}
         >
           <Kbd keys="↑ ↓" />

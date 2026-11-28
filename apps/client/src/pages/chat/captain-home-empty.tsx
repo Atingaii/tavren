@@ -24,6 +24,7 @@ import {
   control,
   icon,
   radius,
+  shadow,
   space,
   weight,
 } from "../../components/tokens";
@@ -219,8 +220,9 @@ export function CaptainHomeEmpty(props: {
                 height: space[48],
                 borderWidth: border.hair,
                 borderColor: c().border,
-                borderRadius: radius.md,
+                borderRadius: radius.lg,
                 backgroundColor: c().surface,
+                boxShadow: [shadow.float],
                 alignItems: "center",
                 justifyContent: "center",
               }}
@@ -330,8 +332,10 @@ export function CaptainHomeEmpty(props: {
               style={{
                 borderWidth: border.hair,
                 borderColor: c().border,
-                borderRadius: radius.md,
-                backgroundColor: c().surface,
+                borderRadius: radius.lg,
+                overflow: "hidden",
+                backgroundColor: c().canvas,
+                boxShadow: [shadow.float],
               }}
             >
               <SetupRow
@@ -459,10 +463,10 @@ export function CaptainHomeEmpty(props: {
                       gap: space[8],
                       marginTop: space[12],
                       padding: space[12],
-                      borderRadius: radius.sm,
+                      borderRadius: radius.md,
                       borderWidth: border.hair,
                       borderColor: c().border,
-                      backgroundColor: c().canvas,
+                      backgroundColor: c().surface,
                     }}
                   >
                     <If when={projectError()}>
@@ -561,7 +565,7 @@ function SetupRow(props: {
   return (
     <View
       style={{
-        padding: space[12],
+        padding: space[16],
         borderTopWidth: props.divided ? border.hair : 0,
         borderColor: c().border,
       }}
@@ -587,14 +591,14 @@ function SetupRow(props: {
             style={{
               width: control.lg,
               height: control.lg,
-              borderRadius: radius.sm,
+              borderRadius: radius.md,
               alignItems: "center",
               justifyContent: "center",
               backgroundColor: props.done
                 ? c().greenFill
                 : props.active
                   ? c().blueFill
-                  : c().canvas,
+                  : c().surface,
               flexShrink: 0,
             }}
           >
@@ -635,17 +639,18 @@ function FocusCard(props: {
       role="button"
       accessibilityLabel={`${props.title} · ${props.detail}`}
       onPress={props.onPress}
-      hoverStyle={{ backgroundColor: c().selected }}
+      hoverStyle={{ borderColor: c().strong, backgroundColor: c().surface }}
       focusVisibleStyle={focusRing(c(), "inset")}
       style={{
         flexGrow: 1,
         flexBasis: focusCardWidth,
         gap: space[8],
-        padding: space[12],
+        padding: space[16],
         borderWidth: border.hair,
         borderColor: c().border,
-        borderRadius: radius.md,
-        backgroundColor: c().surface,
+        borderRadius: radius.lg,
+        backgroundColor: c().canvas,
+        boxShadow: [shadow.float],
         cursor: "pointer",
       }}
     >

@@ -1,7 +1,7 @@
 import type { JSX, ViewRef, ViewStyle } from "nsh";
 import { View } from "nsh";
 import { colors } from "../components/theme";
-import { radius } from "../components/tokens";
+import { radius, shadow } from "../components/tokens";
 import { createPressable } from "./behaviors";
 
 export function Separator(props: {
@@ -44,9 +44,10 @@ export function Card(props: {
   });
   const baseStyle = (): ViewStyle => ({
     borderWidth: 1,
-    borderRadius: radius.md,
-    borderColor: props.selected ? c().ink : c().border,
+    borderRadius: radius.lg,
+    borderColor: props.selected ? c().blue : c().border,
     backgroundColor: props.surface ? c()[props.surface] : undefined,
+    boxShadow: props.onPress ? [shadow.float] : undefined,
     padding: props.padding,
     gap: props.gap,
     cursor: props.onPress ? "pointer" : undefined,

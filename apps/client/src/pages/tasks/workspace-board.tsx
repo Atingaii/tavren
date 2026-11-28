@@ -3,7 +3,14 @@ import type { Layout } from "../../components";
 import type { taskDropZones } from "./drag";
 import { Scroll, View } from "nsh";
 import { colors, grow, Label, row, SmoothScroll } from "../../components";
-import { control, icon, space } from "../../components/tokens";
+import {
+  border,
+  control,
+  icon,
+  radius,
+  space,
+  weight,
+} from "../../components/tokens";
 import { BoardCard } from "./board-card";
 import { statusName, TaskGlyph } from "./status";
 
@@ -48,14 +55,19 @@ export function TaskWorkspaceBoard(props: {
       style={{ ...grow }}
       contentStyle={{
         paddingHorizontal: tablet() ? space[16] : space[24],
-        paddingTop: space[12],
-        paddingBottom: tablet() ? space[12] : 0,
-        gap: space[8],
+        paddingTop: space[16],
+        paddingBottom: space[16],
+        gap: space[12],
         height: "100%",
       }}
     >
       <View
-        style={{ ...row, gap: space[8], alignItems: "stretch", height: "100%" }}
+        style={{
+          ...row,
+          gap: space[12],
+          alignItems: "stretch",
+          height: "100%",
+        }}
       >
         <Each of={visibleStatuses}>
           {(status) => {
@@ -72,11 +84,15 @@ export function TaskWorkspaceBoard(props: {
                       : space[32]
                     : colWidth,
                   minWidth: 0,
+                  padding: folded() ? 0 : space[8],
+                  borderRadius: radius.lg,
+                  borderWidth: border.hair,
+                  borderColor: c().border,
                   backgroundColor: folded()
                     ? tablet()
                       ? c().selected
                       : c().surface
-                    : c().canvas,
+                    : c().surface,
                 }}
               >
                 <View
@@ -95,11 +111,7 @@ export function TaskWorkspaceBoard(props: {
                           ...row,
                           gap: tablet() ? space[4] : space[8],
                           height: headerHeight,
-                          paddingTop: space[4],
-                          paddingBottom: space[4],
-                          paddingLeft: tablet() ? 0 : space[2],
-                          borderBottomWidth: 1,
-                          borderColor: c().border,
+                          paddingHorizontal: space[4],
                           cursor: "pointer",
                         }
                   }
@@ -125,7 +137,9 @@ export function TaskWorkspaceBoard(props: {
                       </>
                     }
                   >
-                    <Label variant="small">{statusName(status())}</Label>
+                    <Label variant="small" weight={weight.strong}>
+                      {statusName(status())}
+                    </Label>
                     <Label variant="caption" tone="muted" mono>
                       {column(status()).length}
                     </Label>
