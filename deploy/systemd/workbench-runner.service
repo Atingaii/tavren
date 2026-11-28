@@ -1,0 +1,16 @@
+[Unit]
+Description=Tavren Runner daemon
+After=network.target
+
+[Service]
+Type=simple
+RuntimeDirectory=engineering-workbench-runner
+RuntimeDirectoryMode=0700
+Environment=WORKBENCH_RUNNER_SOCKET=%t/engineering-workbench-runner/runnerd.sock
+Environment=RUNNER_TELEMETRY=0
+ExecStart=%h/.local/share/engineering-workbench/bin/runnerd --app-data-dir %h/.local/share/engineering-workbench/runner --log-dir %h/.local/share/engineering-workbench/runner/logs --endpoint %t/engineering-workbench-runner/runnerd.sock --mcp-endpoint %t/engineering-workbench-runner/mcp.sock
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

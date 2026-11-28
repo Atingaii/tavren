@@ -1,0 +1,86 @@
+{
+  "name": "Tavren",
+  "id": "dev.eta.client",
+  "version": "0.1.0",
+  "build": 1,
+  "icon": {
+    "macos": ".nsh/icons/macos.png",
+    "ios": ".nsh/icons/ios.png",
+    "windows": "assets/Tavren-Icon.png",
+    "linux": "assets/Tavren-Icon.png",
+    "android": "assets/Tavren-Icon.png",
+    "web": "assets/Tavren-Logo.png"
+  },
+  "schemes": ["eta"],
+  "web": {
+    "base": "/"
+  },
+  "capabilities": {
+    "network": {
+      "hosts": ["*"]
+    },
+    "webview": {
+      "hosts": [
+        "*",
+        "eta-camera.invalid",
+        "eta-artifact.invalid",
+        "eta-export.invalid"
+      ],
+      "media": ["camera"]
+    },
+    "clipboard": true,
+    "picker": true,
+    "share": true,
+    "fs": {
+      "read": [
+        "${dataDir}/artifact-exports",
+        "${dataDir}/downloads",
+        "${homeDir}",
+        "/"
+      ],
+      "write": ["${dataDir}/artifact-exports", "${dataDir}/downloads"]
+    },
+    "openUrl": {
+      "schemes": ["http", "https", "mailto"]
+    },
+    "statusBar": true,
+    "process": {
+      "execute": [
+        "tavren",
+        "tavren.exe",
+        "eta-host",
+        "eta-host.exe",
+        "env",
+        "cmd.exe"
+      ],
+      "env": [
+        "XDG_DATA_HOME",
+        "ETA_RELEASES_URL",
+        "ETA_HOST_ORIGIN",
+        "FLATPAK_ID"
+      ]
+    },
+    "application": true
+  },
+  "ios": {
+    "infoPlist": {
+      "NSCameraUsageDescription": "Scan a Tavren pairing code to connect to your host.",
+      "NSLocalNetworkUsageDescription": "Connect to the Tavren host you choose on your local network.",
+      "NSAppTransportSecurity": {
+        "NSAllowsLocalNetworking": true,
+        "NSAllowsArbitraryLoads": true
+      }
+    }
+  },
+  "android": {
+    "usesCleartextTraffic": true
+  },
+  "macos": {
+    "infoPlist": {
+      "NSCameraUsageDescription": "Scan a Tavren pairing code to connect to your host.",
+      "NSAppTransportSecurity": {
+        "NSAllowsArbitraryLoads": true
+      }
+    }
+  }
+}

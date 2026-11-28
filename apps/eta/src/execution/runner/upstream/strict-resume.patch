@@ -1,0 +1,302 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index b9edf8b..5e50a19 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -3,7 +3,6 @@ resolver = "2"
+ members = [
+     "crates/runner-daemon",
+     "crates/runner-core",
+-    "crates/runner-app",
+     "crates/runner-terminal",
+     "crates/runner-cli",
+ ]
+diff --git a/crates/runner-cli/src/client.rs b/crates/runner-cli/src/client.rs
+index 62b40a9..6c02e23 100644
+--- a/crates/runner-cli/src/client.rs
++++ b/crates/runner-cli/src/client.rs
+@@ -36,6 +36,10 @@ pub struct ToolResponse {
+     pub raw_json: String,
+ }
+ pub fn endpoint() -> Option<IpcEndpoint> {
++    if let Some(path) = std::env::var_os("WORKBENCH_RUNNER_SOCKET") {
++        let path = std::path::PathBuf::from(path);
++        return path.is_absolute().then_some(IpcEndpoint(path));
++    }
+     let debug = cfg!(debug_assertions);
+     let data = runner_core::app_paths::app_data_dir(debug)?;
+     Some(runner_core::app_paths::daemon_endpoint(&data, debug))
+@@ -130,7 +134,10 @@ impl SocketClient {
+             )
+         })?;
+         match Self::connect_endpoint(endpoint.clone()).await {
+-            Err(ClientError::NotRunning) if std::env::var_os("SSH_CONNECTION").is_none() => {
++            Err(ClientError::NotRunning)
++                if std::env::var_os("SSH_CONNECTION").is_none()
++                    && std::env::var_os("WORKBENCH_RUNNER_SOCKET").is_none() =>
++            {
+                 let paths = runner_core::daemon_process::NativePaths::resolve()
+                     .map_err(|error| ClientError::Protocol(error.to_string()))?;
+                 let source = std::env::current_exe()
+diff --git a/crates/runner-core/src/protocol/api.rs b/crates/runner-core/src/protocol/api.rs
+index 8bccb76..65d9b39 100644
+--- a/crates/runner-core/src/protocol/api.rs
++++ b/crates/runner-core/src/protocol/api.rs
+@@ -148,6 +148,7 @@ macro_rules! daemon_api {
+         session_restart(session_id: &str => String = { session_id.to_owned() }, cols: Option<u16> => Option<u16> = { cols }, rows: Option<u16> => Option<u16> = { rows }) -> SpawnedSession [false] => |core: &crate::AppCore, session_id: String, cols: Option<u16>, rows: Option<u16>| { crate::ops::session::session_restart(core, &session_id, cols, rows) };
+         session_resume(session_id: &str => String = { session_id.to_owned() }, cols: Option<u16> => Option<u16> = { cols }, rows: Option<u16> => Option<u16> = { rows }, restore_in_main: bool => Option<bool> = { restore_in_main.then_some(true) }) -> SpawnedSession [false] => |core: &crate::AppCore, session_id: String, cols: Option<u16>, rows: Option<u16>, restore_in_main: Option<bool>| { crate::ops::session::session_resume(core, &session_id, cols, rows, restore_in_main.unwrap_or(false)) };
+         session_resume_on_launch(session_id: &str => String = { session_id.to_owned() }, cols: Option<u16> => Option<u16> = { cols }, rows: Option<u16> => Option<u16> = { rows }) -> SpawnedSession [false] => |core: &crate::AppCore, session_id: String, cols: Option<u16>, rows: Option<u16>| { crate::ops::session::session_resume_on_launch(core, &session_id, cols, rows) };
++        workbench_resume_member(mission_id: &str => String = { mission_id.to_owned() }, session_id: &str => String = { session_id.to_owned() }, expected_key: &str => String = { expected_key.to_owned() }, preflight: bool => bool = { preflight }) -> () [false] => |core: &crate::AppCore, mission_id: String, session_id: String, expected_key: String, preflight: bool| { crate::ops::session::workbench_resume_member(core, &mission_id, &session_id, &expected_key, preflight) };
+         session_shell_has_foreground_process(session_id: &str => String = { session_id.to_owned() }) -> bool [false] => |core: &crate::AppCore, session_id: String| { crate::ops::session::session_shell_has_foreground_process(core, &session_id) };
+         session_start_direct(role_id: String => String = { role_id }, runtime: Option<String> => Option<String> = { runtime }, model: Option<String> => Option<String> = { model }, effort: Option<String> => Option<String> = { effort }, scope: ProjectScope => ProjectScope = { scope }, cwd: Option<String> => Option<String> = { cwd }, cols: Option<u16> => Option<u16> = { cols }, rows: Option<u16> => Option<u16> = { rows }) -> SpawnedSession [false] => |core: &crate::AppCore, role_id: String, runtime: Option<String>, model: Option<String>, effort: Option<String>, scope: ProjectScope, cwd: Option<String>, cols: Option<u16>, rows: Option<u16>| { crate::ops::session::session_start_direct(core, crate::ops::session::DirectLaunch { role_id: Some(role_id), runtime, model, effort, scope, cwd, cols, rows, ..Default::default() }).map(|out| out.session) };
+         session_start_direct_with_speed(role_id: String => String = { role_id }, runtime: Option<String> => Option<String> = { runtime }, model: Option<String> => Option<String> = { model }, effort: Option<String> => Option<String> = { effort }, speed: Option<CodexSpeed> => Option<CodexSpeed> = { speed }, scope: ProjectScope => ProjectScope = { scope }, cwd: Option<String> => Option<String> = { cwd }, cols: Option<u16> => Option<u16> = { cols }, rows: Option<u16> => Option<u16> = { rows }) -> SpawnedSession [false] => |core: &crate::AppCore, role_id: String, runtime: Option<String>, model: Option<String>, effort: Option<String>, speed: Option<CodexSpeed>, scope: ProjectScope, cwd: Option<String>, cols: Option<u16>, rows: Option<u16>| { crate::ops::session::session_start_direct(core, crate::ops::session::DirectLaunch { role_id: Some(role_id), runtime, model, effort, speed, scope, cwd, cols, rows, ..Default::default() }).map(|out| out.session) };
+diff --git a/crates/runner-daemon/src/ops/session.rs b/crates/runner-daemon/src/ops/session.rs
+index 5e35a9f..6dd1303 100644
+--- a/crates/runner-daemon/src/ops/session.rs
++++ b/crates/runner-daemon/src/ops/session.rs
+@@ -1134,6 +1134,7 @@ pub fn session_resume(
+             emitter,
+             true,
+             false,
++            None,
+         )
+         .map_err(|e| e.context("session_resume"))?;
+     state.events.emit(
+@@ -1149,6 +1150,45 @@ pub fn session_resume(
+     Ok(spawned)
+ }
+ 
++pub fn workbench_resume_member(
++    state: &AppCore,
++    mission_id: &str,
++    session_id: &str,
++    expected_key: &str,
++    preflight: bool,
++) -> Result<()> {
++    let claim = state
++        .sessions
++        .try_claim_resume(session_id)
++        .ok_or_else(|| Error::msg(format!("session {session_id} is already being resumed")))?;
++    let _worktree = state.files.worktree_gate().read();
++    let result = state.sessions.resume_claimed(
++        claim,
++        session_id,
++        None,
++        None,
++        &state.app_data_dir,
++        state.db.clone(),
++        Arc::new(state.session_events()),
++        false,
++        false,
++        Some((mission_id, expected_key, preflight)),
++    );
++    if !preflight {
++        result.map(|spawned| {
++            state.events.emit(
++                "session/updated",
++                &crate::session::manager::SessionUpdatedEvent {
++                    session_id: session_id.to_string(),
++                    mission_id: spawned.mission_id,
++                },
++            );
++        })
++    } else {
++        result.map(|_| ())
++    }
++}
++
+ pub fn session_restart(
+     state: &AppCore,
+     session_id: &str,
+diff --git a/crates/runner-daemon/src/session/manager/resume.rs b/crates/runner-daemon/src/session/manager/resume.rs
+index 957d0d2..884fade 100644
+--- a/crates/runner-daemon/src/session/manager/resume.rs
++++ b/crates/runner-daemon/src/session/manager/resume.rs
+@@ -114,6 +114,7 @@ impl SessionManager {
+             events,
+             allow_fresh_fallback,
+             fresh,
++            None,
+         )
+     }
+ 
+@@ -129,6 +130,7 @@ impl SessionManager {
+         events: Arc<dyn SessionEvents>,
+         allow_fresh_fallback: bool,
+         fresh: bool,
++        exact: Option<(&str, &str, bool)>,
+     ) -> Result<SpawnedSession> {
+         // Validate the row + collect everything we need under a single
+         // short-lived connection. We deliberately don't hold the conn
+@@ -151,6 +153,16 @@ impl SessionManager {
+             if fresh && (row.mission_id.is_none() || row.slot_id.is_none()) {
+                 return Err(Error::msg("only mission slots can be restarted"));
+             }
++            if let Some((mission_id, key, _)) = exact {
++                if key.is_empty()
++                    || row.mission_id.as_deref() != Some(mission_id)
++                    || row.slot_id.is_none()
++                    || row.agent_session_key.as_deref() != Some(key)
++                    || !matches!(row.agent_runtime.as_deref(), Some("codex" | "claude-code"))
++                {
++                    return Err(Error::msg("the saved member binding does not match"));
++                }
++            }
+             row
+         };
+ 
+@@ -311,6 +323,21 @@ impl SessionManager {
+                 )
+             }
+         };
++        if let Some((_, key, _)) = exact {
++            if !resolved_cwd_for_check
++                .as_deref()
++                .is_some_and(|cwd| Path::new(cwd).is_dir())
++            {
++                return Err(Error::msg(
++                    "the existing member working directory is unavailable",
++                ));
++            }
++            if conversation_exists(key) != Some(true) {
++                return Err(Error::msg(
++                    "the saved native member conversation is unavailable",
++                ));
++            }
++        }
+         let conversation_missing = snap
+             .agent_session_key
+             .as_deref()
+@@ -372,6 +399,26 @@ impl SessionManager {
+                 resolved_cwd_for_check.as_deref(),
+             );
+         }
++        if let Some((_, key, preflight)) = exact {
++            if !plan.resuming || plan.assigned_key.as_deref() != Some(key) {
++                return Err(Error::msg(
++                    "the runtime refused an exact conversation resume",
++                ));
++            }
++            if preflight {
++                return Ok(SpawnedSession {
++                    id: session_id.to_string(),
++                    mission_id: snap.mission_id.clone(),
++                    role_id: snap.role_id.clone(),
++                    handle: mission_ctx
++                        .as_ref()
++                        .ok_or_else(|| Error::msg("the member has no mission roster"))?
++                        .slot_handle
++                        .clone(),
++                    pid: None,
++                });
++            }
++        }
+         if !allow_fresh_fallback
+             && !plan.resuming
+             && !shell
+diff --git a/crates/runner-daemon/src/session/manager/tests/resume.rs b/crates/runner-daemon/src/session/manager/tests/resume.rs
+index 0e2f556..3a277b4 100644
+--- a/crates/runner-daemon/src/session/manager/tests/resume.rs
++++ b/crates/runner-daemon/src/session/manager/tests/resume.rs
+@@ -412,6 +412,75 @@ fn write_claude_transcript(path: &Path) {
+     std::fs::write(path, "{}\n").unwrap();
+ }
+ 
++#[cfg(unix)]
++#[test]
++fn workbench_resume_keeps_the_exact_saved_member_thread() {
++    let data = tempfile::tempdir().unwrap();
++    let working = data.path().join("repository");
++    let profile = data.path().join("profile");
++    std::fs::create_dir_all(&working).unwrap();
++    std::fs::create_dir_all(&profile).unwrap();
++    let key = uuid::Uuid::new_v4().to_string();
++    let fake = fake_runtime();
++    let manager = mgr_with_fake(None, Arc::clone(&fake));
++    let mut core = crate::test_support::test_core_in(data.path().join("runner"));
++    core.sessions = manager.clone();
++    {
++        let conn = core.db.get().unwrap();
++        conn.execute_batch("INSERT INTO crews (id,name,created_at,updated_at) VALUES ('crew','Team','2026-10-01T00:00:00Z','2026-10-01T00:00:00Z'); INSERT INTO missions (id,crew_id,title,status,started_at) VALUES ('mission','crew','Test mission','running','2026-10-01T00:00:00Z');").unwrap();
++        crate::test_support::insert_test_role(&conn, "role", "coder", "claude-code", "/bin/sh");
++        crate::test_support::insert_test_slot(&conn, "slot", "crew", "role", "coder", 0, true);
++        let mut row =
++            crate::test_support::test_session_row("member", crate::model::SessionStatus::Stopped);
++        row.mission_id = Some("mission".into());
++        row.slot_id = Some("slot".into());
++        row.role_id = Some("role".into());
++        row.agent_session_key = Some(key.clone());
++        row.cwd = Some(working.to_string_lossy().into_owned());
++        crate::test_support::insert_session_row(&conn, &row).unwrap();
++    }
++    crate::daemon::block_on(crate::ops::mission::ensure_mission_router_mounted(
++        &core, "mission",
++    ))
++    .unwrap();
++    let resume = |expected: &str, preflight: bool| {
++        crate::runtimes::with_conversation_home(&profile, || {
++            crate::ops::session::workbench_resume_member(
++                &core, "mission", "member", expected, preflight,
++            )
++        })
++    };
++    assert!(resume("wrong-thread", false)
++        .unwrap_err()
++        .to_string()
++        .contains("binding does not match"));
++    assert!(resume(&key, true)
++        .unwrap_err()
++        .to_string()
++        .contains("conversation is unavailable"));
++    assert_eq!(fake.spawn_count(), 0);
++
++    write_claude_transcript(&claude_transcript(&profile.join(".claude"), &working, &key));
++    resume(&key, true).unwrap();
++    assert_eq!(fake.spawn_count(), 0);
++    resume(&key, false).unwrap();
++    assert_eq!(fake.spawn_count(), 1);
++    let args = fake.last_spawn_spec().unwrap().args;
++    assert!(has_arg_pair(&args, "--resume", &key));
++    assert!(!args.iter().any(|arg| arg == "--session-id"));
++    assert_eq!(
++        crate::repo::session::get_row(&core.db.get().unwrap(), "member")
++            .unwrap()
++            .unwrap()
++            .agent_session_key
++            .as_deref(),
++        Some(key.as_str())
++    );
++    manager.kill("member").unwrap();
++    core.buses.unmount("mission");
++    core.routers.unregister("mission");
++}
++
+ fn config_var(value: Option<&str>) -> Option<(String, String)> {
+     value.map(|value| ("CLAUDE_CONFIG_DIR".to_string(), value.to_string()))
+ }
+diff --git a/crates/runner-daemon/src/daemon/server.rs b/crates/runner-daemon/src/daemon/server.rs
+--- a/crates/runner-daemon/src/daemon/server.rs
++++ b/crates/runner-daemon/src/daemon/server.rs
+@@ -214,7 +214,14 @@
+     let resume_consumer = Arc::new(super::resume::ResumeConsumer::default());
+     let consumer = resume_consumer.clone();
+     let resume_core = core.clone();
++    let workbench_managed = std::env::var_os("WORKBENCH_RUNNER_SOCKET")
++        .is_some_and(|socket| std::path::Path::new(&socket) == config.endpoint.0);
+     let resume = tokio::task::spawn_blocking(move || {
++        if workbench_managed {
++            // Workbench validates every saved member key before resuming the crew.
++            let _ = resume_tx.send(Some(Default::default()));
++            return Ok(Default::default());
++        }
+         let result = super::resume::consume_resume_on_launch_until(
+             &resume_core,
+             settings.resume_on_launch,
+diff --git a/rust-toolchain.toml b/rust-toolchain.toml
+--- a/rust-toolchain.toml
++++ b/rust-toolchain.toml
+@@ -1,5 +1,3 @@
+ [toolchain]
+ channel = "1.98.1"
+-components = ["clippy", "rustfmt"]
+ profile = "minimal"
+-targets = ["aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-pc-windows-msvc"]

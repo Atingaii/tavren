@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>io.tavren.runnerd</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string><![CDATA[
+      set -eu
+      umask 077
+      root="$HOME/Library/Application Support/Tavren"
+      bin="${XDG_DATA_HOME:-$HOME/.local/share}/engineering-workbench/bin"
+      mkdir -p "$root/Runner/logs"
+      PATH="$bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+      export PATH
+      export WORKBENCH_RUNNER_SOCKET="$root/runnerd.sock"
+      export RUNNER_TELEMETRY=0
+      exec "$bin/runnerd" --app-data-dir "$root/Runner" --log-dir "$root/Runner/logs" --endpoint "$WORKBENCH_RUNNER_SOCKET" --mcp-endpoint "$root/runner-mcp.sock"
+    ]]></string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+</dict>
+</plist>

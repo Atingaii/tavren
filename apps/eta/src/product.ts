@@ -1,0 +1,1709 @@
+import type { AssistantMessage } from "@earendil-works/pi-ai";
+/**
+ * The product: the stores, the engine, and the plugins that put them on the wire.
+ *
+ * It is made before the server (the engine's hooks are options of `assembleServer`) and mounted
+ * on it afterwards: the plugins need the server's wire and its session host, which only exist
+ * then. Between the two, the replies a dead process left in flight are failed, so nothing a client
+ * is ever shown says `working` without something working.
+ */
+import type {
+  AgentRuntimeAccount,
+  AgentRuntimeInfo,
+  PrivateNetworkConfig,
+  RoutinesStatus,
+} from "@eta/client-contracts";
+import type { McpHostOptions } from "@eta/daemon";
+import type { Places } from "@eta/places";
+import type { AcpRuntimes } from "@eta/runtime-acp";
+import type {
+  AssembledServer,
+  RemoteSessions,
+  RuntimeExtras,
+  SessionMeta,
+  WebSocketEndpoint,
+  WireService,
+} from "@eta/server";
+import type { Database } from "bun:sqlite";
+import type { SiteLimits } from "./artifacts/files";
+import type { DaemonBuilds } from "./machines/builds";
+import type { MachineLink } from "./machines/hub";
+import type { SshRunner } from "./machines/install";
+import type { MachineRecord } from "./machines/store";
+import type { Tailscale } from "./machines/tailscale";
+import type { SessionHooks } from "./session-hooks";
+import type { UpgradePluginOptions } from "./upgrade/plugin";
+import type { WebOptions } from "./web/service";
+import { homedir, hostname, platform } from "node:os";
+import { join } from "node:path";
+import { kernelOn, thinkingLevelsFor } from "@eta/core";
+import { parseModelId, peerAddressOf, redactionMiddleware } from "@eta/server";
+import { shellQuote } from "@eta/ssh";
+import { acpPlugin } from "./acp/plugin";
+import { AcpService } from "./acp/service";
+import { deleteAgent } from "./agents/delete";
+import { agentsPlugin } from "./agents/plugin";
+import { AgentStore } from "./agents/store";
+import { approvalMiddleware } from "./approval-middleware";
+import { loadKey } from "./artifacts/capability";
+import { DEFAULT_LIMITS } from "./artifacts/files";
+import { KINDS } from "./artifacts/kinds";
+import { artifactsPlugin } from "./artifacts/plugin";
+import { createArtifactRoutes } from "./artifacts/routes";
+import { ArtifactService } from "./artifacts/service";
+import { ArtifactStore } from "./artifacts/store";
+import { artifactSessionTools } from "./artifacts/tools";
+import { CaptainAudit } from "./captain/audit";
+import { CaptainMemory } from "./captain/memory";
+import { repairCaptainToolPin } from "./captain/pin";
+import { captainPlugin } from "./captain/plugin";
+import { redactToolResult } from "./captain/redact";
+import { requirementCaptainTools } from "./captain/requirements";
+import { runnerCaptainTools } from "./captain/runner";
+import { CaptainService } from "./captain/service";
+import { CaptainStore } from "./captain/store";
+import { CaptainSupervisor } from "./captain/supervisor";
+import { captainSessionTools } from "./captain/tools";
+import {
+  AttachmentStore,
+  createAttachmentRoutes,
+} from "./conversations/attachments";
+import {
+  combineRunHooks,
+  Engine,
+  RESTART_STOP_NOTE,
+  RESTART_TEXT,
+} from "./conversations/engine";
+import { groupPolicy } from "./conversations/group-policy";
+import { conversationsPlugin } from "./conversations/plugin";
+import { ConversationPolicies } from "./conversations/policy";
+import { ConversationStore } from "./conversations/store";
+import { ConversationTargets } from "./conversations/targets";
+import { Timeline } from "./conversations/timeline";
+import { RunnerExecutionService } from "./execution/runner";
+import { runnerExecutionPlugin } from "./execution/runner/plugin";
+import { RunnerSocket } from "./execution/runner/socket";
+import { Inbox } from "./inbox/inbox";
+import { inboxPlugin } from "./inbox/plugin";
+import { InteractionStore } from "./inbox/store";
+import { attachCiEvidence } from "./integrations/ci-evidence";
+import { IntegrationInbox } from "./integrations/inbound";
+import { integrationsPlugin } from "./integrations/plugin";
+import { integrationRoutes } from "./integrations/routes";
+import { KnowledgeGitMirror } from "./knowledge/git-mirror";
+import { createModelDreamingProcessor } from "./knowledge/model";
+import { knowledgePlugin } from "./knowledge/plugin";
+import { requirementEvidenceFor } from "./knowledge/requirement-evidence";
+import { DreamingScheduler } from "./knowledge/scheduler";
+import { KnowledgeService } from "./knowledge/service";
+import { knowledgeSessionTools } from "./knowledge/tools";
+import { MachineHub } from "./machines/hub";
+import { sshRunner } from "./machines/install";
+import { SessionMirrors } from "./machines/mirror";
+import { machinesPlugin } from "./machines/plugin";
+import { RemotePlace } from "./machines/remote-place";
+import { RemoteSessionsRouter } from "./machines/remote-sessions";
+import { previewRemoveMachine, removeMachine } from "./machines/remove";
+import { serveLink } from "./machines/service";
+import { transportOn } from "./machines/shell";
+import { MachineStore } from "./machines/store";
+import { mcpPlugin } from "./mcp/plugin";
+import { McpService } from "./mcp/service";
+import { MemoryClient } from "./memory/client";
+import { memoryRunHooks, memoryTools } from "./memory/hooks";
+import { memoryPlugin } from "./memory/plugin";
+import { MachinePlaces, wireFailure } from "./places/on-machine";
+import { placesPlugin } from "./places/plugin";
+import { PlaceStore } from "./places/store";
+import { Composio } from "./plugins/composio";
+import { IconCache } from "./plugins/icon-cache";
+import { Market } from "./plugins/market";
+import { CatalogCache } from "./plugins/market-cache";
+import { pluginsPlugin } from "./plugins/plugin";
+import { Plugins } from "./plugins/service";
+import { pluginSessionTools } from "./plugins/tools";
+import { WorkbenchPolicies, workbenchPolicyPlugin } from "./policies/workbench";
+import { projectsPlugin } from "./projects/plugin";
+import { ProjectStore } from "./projects/store";
+import { requirementContextForTasks } from "./requirements/context";
+import { requirementsPlugin } from "./requirements/plugin";
+import { RequirementStore } from "./requirements/store";
+import { routinesPlugin } from "./routines/plugin";
+import { INTERRUPTED, RoutineRunner } from "./routines/runner";
+import { Scheduler } from "./routines/scheduler";
+import { RoutineService } from "./routines/service";
+import { RoutineStore } from "./routines/store";
+import { loadSecretKey } from "./secret";
+import { combineSessionHooks } from "./session-hooks";
+import {
+  conversationOf,
+  ownerOf,
+  sessionKeyOf,
+  taskKey,
+} from "./session-owner";
+import { SettingStore } from "./settings/store";
+import { skillFilesPlugin } from "./skills/plugin";
+import { SkillFileService } from "./skills/service";
+import { boardSettings, TaskArchiver } from "./tasks/archiver";
+import { TaskAsks } from "./tasks/asks";
+import { TaskBoard } from "./tasks/board";
+import { TaskCards } from "./tasks/cards";
+import { TaskDraftExpirer } from "./tasks/draft-timeout";
+import { tasksPlugin } from "./tasks/plugin";
+import { TaskRunner } from "./tasks/runner";
+import { TaskRunStore } from "./tasks/runs";
+import { TaskSteps } from "./tasks/steps";
+import { executorOf, TaskStore } from "./tasks/store";
+import { taskSessionTools } from "./tasks/tools";
+import { TaskUsageStore } from "./tasks/usage";
+import { prepareWorktree, workspaceChooser } from "./tasks/workspace";
+import { busyAgents } from "./upgrade/database";
+import { upgradePlugin, upgradeRoutes } from "./upgrade/plugin";
+import { usagePlugin } from "./usage/plugin";
+import { entryOf } from "./usage/recorder";
+import { UsageStore } from "./usage/store";
+import { Web } from "./web/service";
+import { webSessionTools } from "./web/tools";
+import { widgetSessionTools } from "./widget/tools";
+import { WorkbenchEventStore } from "./workbench-events/store";
+
+/** What a test sets to move time by hand; a real host leaves all of it alone. */
+export interface RoutinesOptions {
+  /** The clock, in epoch milliseconds. Everything the routines record or compute reads it. */
+  now?: () => number;
+  /** How long a run may take. */
+  timeoutMs?: number;
+  /** How long a revision of a brief from feedback may take. */
+  reviseTimeoutMs?: number;
+  /** False leaves the timer off, and the scheduler looks at the clock only when told to. */
+  timer?: boolean;
+}
+
+/** What a test sets to move a reply's stop along; a real host leaves it alone. */
+export interface RepliesOptions {
+  /** How long a run told to stop has before its reply is stopped without it (5 seconds). */
+  stopGraceMs?: number;
+}
+
+/** What a test sets to keep tasks from running; a real host leaves all of it alone. */
+export interface TasksOptions {
+  /** How long the agent that made a task has to answer its executor's question before the user is asked. */
+  askTimeoutMs?: number;
+  /** False keeps the runner from taking runs: a task is made and confirmed, and nothing starts. */
+  runs?: boolean;
+}
+
+export interface Product {
+  readonly engine: Engine;
+  /** The task board: what a test makes tasks with, since only agents' tools do in use. */
+  readonly board: TaskBoard;
+  readonly requirements: RequirementStore;
+  readonly knowledge: KnowledgeService;
+  /** What puts quiet finished tasks away; `sweep()` for a test whose timer is off. */
+  readonly archiver: TaskArchiver;
+  readonly draftExpirer: TaskDraftExpirer;
+  /** The links to other machines. */
+  readonly hub: MachineHub;
+  /** El Capitan's product service and its supervisor. */
+  readonly captain: CaptainService;
+  readonly captainSupervisor: CaptainSupervisor;
+  /** The routines' clock; `tick()` makes it look. */
+  readonly scheduler: Scheduler;
+  /** The routines: their rows and rules (`service.store`), and the runs Captain does. */
+  readonly routines: {
+    readonly store: RoutineStore;
+    readonly runner: RoutineRunner;
+    readonly service: RoutineService;
+  };
+  /** Every feature's per-session hooks, combined into the one set the session manager takes. */
+  readonly sessionHooks: Required<SessionHooks>;
+  /** Whether long-term/project memory is enabled for a session. */
+  readonly memoryEnabledFor: (meta: SessionMeta) => boolean;
+  /** The versioned base system prompt Captain can manage. */
+  readonly baseSystemPromptFor: () => string;
+  /** Count a model request that ended; the server tells it for every session it holds. */
+  readonly generated: (meta: SessionMeta, message: AssistantMessage) => void;
+  /** Mount the plugins on an assembled server; resolves when every one of them is in place. */
+  mount: (server: AssembledServer) => Promise<void>;
+  /** Skill directories an agent's sessions have beyond the ones found in their directories. */
+  readonly skillDirsFor: (meta: SessionMeta) => readonly string[];
+  /** What a session on an external runtime gets from the agent's plugins. */
+  readonly runtimeExtrasFor: (meta: SessionMeta) => Promise<RuntimeExtras>;
+  /** MCP on this machine (servers, credentials, sign-ins). */
+  readonly mcp: McpService;
+  /** The product's own HTTP routes (artifact pages, enrolling a machine); nothing for any other path. */
+  fetch: (request: Request) => Promise<Response | undefined>;
+  /** Where `sessions.*` actions for sessions on other machines go. */
+  readonly remote: RemoteSessions;
+  /** The product's own WebSocket routes: the link daemons dial. */
+  readonly endpoints: readonly WebSocketEndpoint[];
+  /**
+   * What `web_fetch` may reach in private networks, from the config's `web.privateNetwork`
+   * (undefined: nothing). Applied to the next fetch; a host without the web tools ignores it.
+   */
+  setPrivateNetwork: (privateNetwork: PrivateNetworkConfig | undefined) => void;
+  /** Cut the links to other machines (the host is stopping). */
+  close: () => Promise<void>;
+}
+
+/** What a test sets to run MCP against fakes; a real host leaves it alone. */
+export interface McpTuning {
+  fetch?: McpHostOptions["fetch"];
+  manager?: McpHostOptions["manager"];
+}
+
+/** The plugins are applied a moment after they are mounted; this is how long to wait for that. */
+const MOUNT_TIMEOUT_MS = 10_000;
+
+export function createProduct(options: {
+  db: Database;
+  dataDir: string;
+  runnerSocket?: string;
+  /** The memory sidecar's address. Without one there is no memory: no plugin, no tools, no calls. */
+  memoryUrl?: string | undefined;
+  warn: (message: string) => void;
+  /** The interface the host listens on, for the address a new machine is told to dial. */
+  hostname?: string | undefined;
+  /** The agent's home, where the user's own persona cards are. Defaults to the real one. */
+  home?: string | undefined;
+  /** The primary's directories (`@eta/places`); a test hands in one with a home of its own. */
+  places?: Places | undefined;
+  routines?: RoutinesOptions;
+  tasks?: TasksOptions;
+  replies?: RepliesOptions;
+  /** Whether this product starts Captain; tests that are not about Captain leave it off. */
+  captain?: boolean | undefined;
+  /** Overrides of what a published site may hold. */
+  artifactLimits?: Partial<SiteLimits> | undefined;
+  /** The address the user's browser reaches the host at, for MCP sign-in callbacks. */
+  publicUrl?: string | undefined;
+  /** The token the gate asks for, when there is a gate. */
+  accessToken?: string | undefined;
+  /**
+   * `web_fetch` and `web_search`, run in this process. Absent means neither tool; `{}` is both,
+   * searching with the SearXNG the host runs itself where a prebuilt one exists.
+   */
+  web?: Omit<WebOptions, "warn"> | undefined;
+  /** The external runtimes the primary machine has, with their models, for the agent editor. */
+  runtimes?: ((fresh: boolean) => Promise<AgentRuntimeInfo[]>) | undefined;
+  /** A runtime's sign-in and plan usage on the primary; undefined for one it does not have. */
+  runtimeAccount?:
+    | ((runtime: string) => Promise<AgentRuntimeAccount | undefined>)
+    | undefined;
+  /** The ACP agents this host runs (`~/.eta/acp.json`), for the `acp` target; absent has none. */
+  acp?: AcpRuntimes | undefined;
+  /**
+   * Tailscale on this host: discovery of the tailnet's nodes, the address new machines dial, and
+   * letting the user's own nodes in without a fingerprint. Absent means the tailnet is not used.
+   */
+  tailscale?: Tailscale | undefined;
+  /** The daemon builds this primary carries: daemons are kept at them and installed from them. */
+  daemonBuilds?: DaemonBuilds | undefined;
+  /** How a daemon is put on another computer; the user's `ssh` by default (a test fakes it). */
+  ssh?: SshRunner | undefined;
+  /** What the update button works with, for a test; the host's own by default. */
+  upgrade?: Partial<UpgradePluginOptions> | undefined;
+  /**
+   * MCP for this machine's sessions and the settings page is always on; this is a test's tuning
+   * (the library's fetch, pointed at a fake authorization server, and its manager).
+   */
+  mcp?: McpTuning | undefined;
+}): Product {
+  const { db, dataDir, warn } = options;
+  const runnerService =
+    options.runnerSocket === undefined
+      ? undefined
+      : new RunnerExecutionService(db, new RunnerSocket(options.runnerSocket));
+  const isRunnerTask = (id: string) =>
+    db
+      .query("SELECT 1 FROM workbench_runner_binding WHERE task_id = ?")
+      .get(id) !== null;
+  const captainOn = options.captain !== false;
+  const memory =
+    options.memoryUrl === undefined || options.memoryUrl === ""
+      ? undefined
+      : new MemoryClient(options.memoryUrl);
+  const agents = new AgentStore(db);
+  const machines = new MachineStore(db);
+  const projects = new ProjectStore(db);
+  const conversations = new ConversationStore(db);
+  // The kinds of conversation: the group is the conversations module's own; Captain registers its
+  // own when its plugin starts (`captain/policy.ts`).
+  const policies = new ConversationPolicies([
+    groupPolicy({ agents, conversations }),
+  ]);
+  const timeline = new Timeline(db);
+  let wire: WireService | undefined;
+
+  // This computer is a machine like any other, and the first thing a project can name.
+  machines.ensurePrimary({ name: hostname(), home: homedir(), os: platform() });
+  // Nothing is connected yet: a daemon that was online when the last process stopped is not.
+  machines.markDaemonsOffline();
+  // Nothing is running yet, so whatever the last process left in flight cannot be, and no
+  // question it asked can still be answered.
+  timeline.failInterrupted(RESTART_TEXT, RESTART_STOP_NOTE);
+  // And a message whose lane was in that run is not waiting for anything any more.
+  timeline.releaseHeld();
+  const interactions = new InteractionStore(db);
+  interactions.expirePending();
+  // Settled questions are kept for 30 days, like usage; the ones just expired above are new.
+  interactions.prune();
+  // Usage is kept for 30 days; what is older goes now, and again once a day while the host runs.
+  const usage = new UsageStore(db);
+  usage.prune();
+
+  let captainChangeObserver: (() => void) | undefined;
+
+  /** Say that product state moved, to whoever is looking at it. */
+  const changed = (touched?: readonly string[] | "all"): void => {
+    captainChangeObserver?.();
+    if (wire === undefined) return;
+    // `mcp` lists each agent's servers, so it moves with the agents.
+    for (const target of [
+      "agents",
+      "machines",
+      "projects",
+      "conversations",
+      "plugins",
+      "mcp",
+      "places",
+    ])
+      wire.pushNow(target);
+    // Captain's identity, pauses, operations, settings and assignment summaries are product
+    // state too. A mutation from the sidebar must not wait for the next board event to redraw.
+    wire.pushNow("captain");
+    // Whether routines run follows Captain's switch and model (`routines.status`).
+    wire.pushNow("routines");
+    const ids =
+      touched === "all"
+        ? conversations.list().map((c) => c.id)
+        : (touched ?? []);
+    for (const id of ids) wire.pushNow(`conversations.${id}`);
+  };
+
+  // The routines: their rows, the runs that carry them out and the clock that starts the runs.
+  const now = options.routines?.now ?? Date.now;
+  const routines = new RoutineStore(db, now);
+  // A run the last process left going is not going now.
+  routines.recover(INTERRUPTED);
+  const routinesChanged = (routineId: string): void => {
+    wire?.pushNow("routines");
+    wire?.pushNow(`routines.${routineId}`);
+  };
+  // Routines are Captain's: a run is a new Captain session, and with Captain off nothing runs.
+  // Captain and the engine are made further down; they are read from here when a run needs them.
+  const made: { captain?: CaptainService; engine?: Engine } = {};
+  const routineStatus = (): RoutinesStatus => {
+    const identity = captainOn ? made.captain?.identity() : undefined;
+    if (identity === undefined)
+      return { captainOn: false, reason: "no_captain" };
+    if (made.captain?.settings().supervisorEnabled !== true)
+      return { captainOn: false, reason: "supervisor_off" };
+    if (identity.model === null)
+      return { captainOn: false, reason: "no_model" };
+    return { captainOn: true, reason: null };
+  };
+  const runner = new RoutineRunner({
+    store: routines,
+    dataDir,
+    now,
+    timeoutMs: options.routines?.timeoutMs,
+    reviseTimeoutMs: options.routines?.reviseTimeoutMs,
+    changed: routinesChanged,
+    warn,
+    captain: {
+      status: routineStatus,
+      model: () => made.captain?.identity()?.model ?? undefined,
+      is: (agentId) =>
+        agentId !== undefined && made.captain?.identity()?.agentId === agentId,
+      open: async (input) => {
+        const identity = made.captain?.identity();
+        const agent =
+          identity === undefined ? undefined : agents.get(identity.agentId);
+        if (agent === undefined) throw new Error("Captain is not set up");
+        return await made.engine!.openRunSession({
+          key: input.key,
+          existing: null,
+          title: input.title,
+          agent,
+          machine: machines.primary()!,
+          cwd: input.cwd,
+          created: input.created,
+        });
+      },
+      // The report is on the routines page; Captain's chat gets a line that says so and links to
+      // it. Its title, never its body's neighbour the handoff.
+      reported: async (routine, run) => {
+        const { conversationId } = await made.captain!.conversation();
+        timeline.system(
+          conversationId,
+          `Routine "${routine.name}" reported: ${run.title ?? "(untitled)"}`,
+          {
+            event: "routine_report",
+            routineId: routine.id,
+            routineName: routine.name,
+            runId: run.id,
+            title: run.title,
+          },
+        );
+        changed([conversationId]);
+      },
+    },
+  });
+  // The task board's rows. What counts a session, asks about it or remembers it knows it by the
+  // conversation it is held in, or the one its task came from (`session-owner.ts`).
+  const workbenchEvents = new WorkbenchEventStore(db);
+  const workbenchPolicies = new WorkbenchPolicies(db, workbenchEvents);
+  const requirements = new RequirementStore(db);
+  const taskRows = new TaskStore(db, workbenchEvents);
+  const runRows = new TaskRunStore(db);
+  const taskOfRun = (runId: string) => runRows.get(runId)?.taskId;
+  // What each task's runs used, in tokens: counted from the model layer (eta's own loop) or from a
+  // run's transcript (an external runtime), and filled in once for the runs from before.
+  const taskUsage = new TaskUsageStore(db, {
+    dataDir,
+    executorOf: (taskId) => {
+      const task = taskRows.get(taskId);
+      return task === undefined ? null : executorOf(task);
+    },
+    warn,
+  });
+  // The plan each task's executor keeps in its session, read from the session's journal.
+  const taskSteps = new TaskSteps({
+    dataDir,
+    taskOfSession: (sessionId) => runRows.bySession(sessionId)?.taskId,
+  });
+  const originOf = (meta: SessionMeta): SessionMeta => ({
+    ...meta,
+    conversationId: conversationOf(
+      ownerOf(meta.conversationId, taskOfRun),
+      (taskId) => taskRows.get(taskId)?.originConversationId,
+    ),
+  });
+  // A model request ended, for a session of this host or of a daemon: count it.
+  const generated = (meta: SessionMeta, message: AssistantMessage): void => {
+    try {
+      usage.record(
+        entryOf(originOf(meta), message, runner.routineOf(meta) ?? null),
+      );
+      // Run traffic, not a click: the paced push, so a busy agent costs a bounded number of frames.
+      wire?.push("usage");
+    } catch (error) {
+      warn(`[eta] could not record a generation: ${String(error)}`);
+    }
+    try {
+      taskUsage.fromModel(runRows.bySession(meta.id), message);
+    } catch (error) {
+      warn(`[eta] could not count a generation for its task: ${String(error)}`);
+    }
+  };
+  const scheduler: Scheduler = new Scheduler({
+    store: routines,
+    fire: (routineId) => runner.fire(routineId),
+    now,
+    timer: options.routines?.timer ?? true,
+    warn,
+  });
+  const routineService = new RoutineService({
+    store: routines,
+    scheduler,
+    now,
+    changed: routinesChanged,
+  });
+
+  // Other machines. What the primary does for them needs the server (its models) and the
+  // product's own hooks and tables, none of which exist yet, so it reads them when asked.
+  let running: AssembledServer | undefined;
+  const later: {
+    taskRunner?: TaskRunner;
+    captainSupervisor?: CaptainSupervisor;
+    hooks?: Required<SessionHooks>;
+    inbox?: Inbox;
+    plugins?: Plugins;
+    mcp?: McpService;
+  } = {};
+  const placeStore = new PlaceStore(db);
+  const hub = new MachineHub({
+    machines,
+    changed: () => {
+      wire?.pushNow("machines");
+      // A machine that came up may be the one a run was waiting for.
+      later.taskRunner?.pump();
+    },
+    warn,
+    builds: options.daemonBuilds,
+    ...(options.tailscale === undefined
+      ? {}
+      : {
+          identify: async (request: Request) => {
+            const address = peerAddressOf(request);
+            return address === undefined
+              ? undefined
+              : await options.tailscale!.ownNode(address);
+          },
+        }),
+    serve: (link) =>
+      serveLink(link, {
+        taskRun: (session) => {
+          const run = runRows.bySession(session);
+          const task = run === undefined ? undefined : taskRows.get(run.taskId);
+          // The agent the session is: a mentioned agent's own, else the task's executor.
+          const agentId =
+            run?.agentId ?? (task === undefined ? null : executorOf(task));
+          if (
+            run === undefined ||
+            agentId == null ||
+            run.machineId === null ||
+            run.workspace === null
+          )
+            return undefined;
+          return {
+            // What the session is held in: the key it was made with, which is what the daemon
+            // files its prompt and tools under, whatever run is working in it now.
+            key: sessionKeyOf(run),
+            agentId,
+            machineId: run.machineId,
+            cwd: run.workspace,
+          };
+        },
+        conversations,
+        projects,
+        machines,
+        models: () => running?.models,
+        hooks: () => later.hooks,
+        approvals: () => later.inbox?.approvals() ?? [],
+        // MCP's credentials are made below, before any link is up.
+        mcpCredential: async (raw) => {
+          if (later.mcp === undefined) throw new Error("the host is starting");
+          return await later.mcp.relay(raw);
+        },
+        generated,
+        warn,
+      }),
+  });
+  const runtimeListOn = async (link: MachineLink, fresh: boolean) => {
+    const { runtimes } = await link.daemon(
+      "runtimes",
+      { fresh },
+      { timeoutMs: 60_000 },
+    );
+    return runtimes;
+  };
+  // The daemon's catalog shares this probe with the UI and holds its results locally.
+  // A machine already serves tasks when this starts, even if a runtime probe fails.
+  hub.onReady((link) => void runtimeListOn(link, false).catch(() => undefined));
+  const onMachine = new MachinePlaces({
+    hub,
+    ...(options.places === undefined ? {} : { local: options.places }),
+  });
+  const mirrors = new SessionMirrors(hub, (id) => machines.get(id)?.name);
+  const secretKey = loadSecretKey(dataDir);
+  const mcp = new McpService({
+    db,
+    key: secretKey,
+    dataDir,
+    home: options.home ?? homedir(),
+    agents: () => agents.list().map(({ id, name }) => ({ id, name })),
+    // Read when a session opens or the settings page asks; the plugins are made just below.
+    pluginSources: ({ agentId }) => later.plugins?.mcpSourcesFor(agentId) ?? [],
+    publicUrl: options.publicUrl,
+    changed: () => {
+      wire?.pushNow("mcp");
+      // A plugin's server shows its sign-in; one that just signed in or out moved it.
+      wire?.pushNow("plugins");
+    },
+    warn,
+    ...options.mcp,
+  });
+  later.mcp = mcp;
+  // The plugins agents use: what is on disk, what the user configured and what each may read.
+  const plugins = new Plugins({
+    db,
+    dataDir,
+    key: secretKey,
+    agents,
+    machines,
+    hub,
+    changed: () => {
+      wire?.pushNow("plugins");
+      wire?.pushNow("agents");
+      wire?.pushNow("mcp");
+    },
+    warn,
+    fetchFn: mcp.refreshFetch,
+  });
+  later.plugins = plugins;
+  const router = new RemoteSessionsRouter({
+    conversations,
+    runs: runRows,
+    machines,
+    hub,
+    models: () => running?.models,
+    rows: () => mirrors.rows(),
+  });
+  const remotePlace = new RemotePlace({
+    hub,
+    mirrors,
+    models: () => running?.models,
+    defaults: async () => (await running?.defaults()) ?? {},
+    hooks: () => later.hooks,
+    plugins,
+    home: options.home ?? homedir(),
+    forward: (action, args) => router.forward(action, args),
+    warn,
+  });
+
+  const targets = new ConversationTargets({ conversations, timeline });
+  const created = (id: string): void => targets.add(id);
+
+  // The task board, and the artifacts its cards list.
+  const artifactRows = new ArtifactStore(db);
+  const artifactsOf = (taskId: string) => artifactRows.latestOfTask(taskId);
+  // Files attached to messages and to tasks' comments.
+  const attachments = new AttachmentStore(db, dataDir);
+  const board = new TaskBoard({
+    attachments,
+    db,
+    tasks: taskRows,
+    runs: runRows,
+    cards: new TaskCards({
+      db,
+      tasks: taskRows,
+      timeline,
+      conversations,
+      projects,
+      machines,
+      agents,
+      artifactsOf,
+    }),
+    conversations,
+    projects,
+    machines,
+    agents,
+    artifactsOf,
+    changed,
+  });
+  const inbox = new Inbox({
+    interactions,
+    settings: new SettingStore(db),
+    timeline,
+    changed: () => {
+      wire?.pushNow("inbox");
+      captainChangeObserver?.();
+    },
+    warn,
+  });
+  const captainStore = new CaptainStore(db);
+  const captainAudit = new CaptainAudit(dataDir);
+  const captainMemory = new CaptainMemory({
+    db,
+    dataDir,
+    agents,
+    projects,
+    conversations,
+    client: memory,
+  });
+  // Reading the web: pages and searches, for every session that has the tools.
+  const web =
+    options.web === undefined ? undefined : new Web({ ...options.web, warn });
+  const runHooks = combineRunHooks([
+    ...(memory === undefined
+      ? []
+      : [
+          memoryRunHooks(memory, (run) => {
+            // A task's run is said in the conversation the task came from, but is the task's.
+            const taskRun = runRows.get(run.replyId);
+            const key = taskRun ? taskKey(taskRun.taskId) : run.conversationId;
+            return (
+              made.captain?.memoryEnabled({ conversationId: key }) !== false
+            );
+          }),
+        ]),
+    {
+      afterRun: (run) => {
+        if (run.status === "done") made.captain?.replyEnded(run.replyId);
+      },
+    },
+  ]);
+  const engine = new Engine({
+    db,
+    attachments,
+    shell: (machine) => transportOn(machine, hub),
+    models: () => running?.models,
+    agents,
+    machines,
+    projects,
+    conversations,
+    policies,
+    timeline,
+    changed,
+    warn,
+    remote: remotePlace,
+    stopGraceMs: options.replies?.stopGraceMs,
+    pluginStamp: (agent) => plugins.stampOf(agent.id),
+    pluginsRead: () => plugins.registry.refresh(),
+    sessionStamp: (conversationId) =>
+      `${made.captain?.memoryEnabled({ conversationId }) === false ? ":memory-paused" : ""}:base:${
+        captainStore.latestPrompt("global", "base")?.version ?? 0
+      }`,
+    runHooks,
+  });
+  // The executors of tasks: a fresh session of the agent that made a task for each run, on the
+  // machine of the task's project.
+  const transport = (machine: MachineRecord) => transportOn(machine, hub);
+  const resolveRunnerLaunch = async (taskId: string) => {
+    const task = taskRows.get(taskId);
+    if (task === undefined) throw new Error("Task was not found");
+    if (
+      task.archivedAt != null ||
+      task.status === "done" ||
+      task.status === "cancelled"
+    )
+      throw new Error("Reopen the task before starting a Runner Mission");
+    if (board.isParent(taskId)) throw new Error("Run a leaf task with Runner");
+    if (runRows.openOf(taskId).length > 0)
+      throw new Error("An Eta run already owns this task");
+    if (board.reopenPending(taskId) !== undefined)
+      throw new Error("A prepared task reopen already owns this worktree");
+    const project =
+      task.projectId === null ? undefined : projects.get(task.projectId);
+    const machine =
+      project === undefined ? undefined : machines.get(project.machineId);
+    if (project === undefined || machine?.kind !== "primary")
+      throw new Error(
+        "Runner requires a registered repository on its local Host",
+      );
+    if (task.workspaceMode !== "worktree")
+      throw new Error(
+        "Set this task to use a Git worktree before assigning it to Runner",
+      );
+    const workspace = await prepareWorktree(transport(machine), {
+      projectPath: project.path,
+      projectId: project.id,
+      number: task.number,
+      base: board.baseFor(task).base,
+      root: shellQuote(dataDir),
+      existingOnly: isRunnerTask(taskId),
+    });
+    if (task.worktreePath !== workspace.path)
+      board.setWorktree(taskId, workspace.path, workspace.branch);
+    return {
+      taskId,
+      workspace: workspace.cwd,
+      title: task.title,
+      goal: task.description.trim() || task.title,
+    };
+  };
+  const taskWorkspaceFor = workspaceChooser({
+    conversations,
+    projects,
+    machines,
+    transport,
+  });
+  const taskSettings = new SettingStore(db);
+  const taskRunner = new TaskRunner({
+    board,
+    tasks: taskRows,
+    runs: runRows,
+    agents,
+    machines,
+    projects,
+    conversations,
+    timeline,
+    engine,
+    attachments,
+    transport,
+    dataDir,
+    runnerOwns: isRunnerTask,
+    contextForTask: requirementContextForTasks(db, requirements),
+    hooks: runHooks,
+    changed: (touched) => changed(touched),
+    usage: taskUsage,
+    warn,
+    reactToResults: () => boardSettings(taskSettings).reactToResults,
+    isCaptain: (agentId) => made.captain?.identity()?.agentId === agentId,
+  });
+  later.taskRunner = taskRunner;
+  void taskUsage
+    .backfill()
+    .catch((error: unknown) =>
+      warn(
+        `[eta] could not fill in the usage of earlier task runs: ${String(error)}`,
+      ),
+    );
+  const captain = new CaptainService({
+    dataDir,
+    db,
+    home: options.home ?? homedir(),
+    store: captainStore,
+    audit: captainAudit,
+    agents,
+    machines,
+    plugins,
+    projects,
+    requirements,
+    requirementsChanged: () => wire?.pushNow("requirements"),
+    conversations,
+    policies,
+    timeline,
+    attachments,
+    inbox,
+    memory: captainMemory,
+    engine,
+    created,
+    board,
+    tasks: taskRows,
+    runs: runRows,
+    runner: taskRunner,
+    changed,
+    warn,
+    workspaceFor: taskWorkspaceFor,
+    resolvePath: async (machine, raw) => {
+      try {
+        return await onMachine.ask(machine, { op: "resolve", path: raw });
+      } catch (error) {
+        throw wireFailure(error, raw);
+      }
+    },
+    routines: routineService,
+  });
+  made.captain = captain;
+  made.engine = engine;
+  inbox.onOpened((interaction) => captain.inboxOpened(interaction));
+  inbox.onSettled((interaction, sourceInteractionId) =>
+    captain.inboxSettled(interaction, sourceInteractionId),
+  );
+  const captainSupervisor = new CaptainSupervisor({
+    store: captainStore,
+    audit: captainAudit,
+    captain,
+    board,
+    runs: runRows,
+    machines,
+    runner: taskRunner,
+    inbox,
+    timer: options.routines?.timer ?? true,
+    warn,
+    changed: () => wire?.pushNow("captain"),
+  });
+  later.captainSupervisor = captainSupervisor;
+  captainChangeObserver = () => captainSupervisor.requestTick();
+  board.onChange(() => {
+    captain.refreshAssignments();
+    captainSupervisor.requestTick();
+    wire?.pushNow("captain");
+  });
+  // Nothing is running yet, so the runs the last process left going cannot be.
+  taskRunner.recover();
+  // A parent's status is a copy of what its subtasks make: one the last process left stale is
+  // made again now, before the queue is looked at, so what waits for it reads the right one.
+  const corrected = board.reconcile();
+  if (corrected.length > 0)
+    warn(
+      `[eta] corrected the status of ${corrected.length} parent task(s) from their subtasks`,
+    );
+  // Done and cancelled tasks left quiet are put away, now and every hour.
+  const archiver = new TaskArchiver({
+    board,
+    settings: taskSettings,
+    timer: options.routines?.timer ?? true,
+    warn,
+  });
+  archiver.start();
+  // Drafts nobody answered are settled as the user's setting says, looked at every half minute.
+  const draftExpirer = new TaskDraftExpirer({
+    board,
+    settings: taskSettings,
+    timer: options.routines?.timer ?? true,
+    warn,
+  });
+  draftExpirer.start();
+
+  const limits = { ...DEFAULT_LIMITS, ...options.artifactLimits };
+  const artifactsRoot = join(dataDir, "artifacts");
+  const artifacts = new ArtifactService({
+    store: artifactRows,
+    root: artifactsRoot,
+    limits,
+    kinds: KINDS,
+    key: loadKey(join(artifactsRoot, ".preview-key")),
+    changed: () => wire?.pushNow("artifacts"),
+  });
+  const artifactRoutes = createArtifactRoutes(artifacts);
+  const attachmentRoutes = createAttachmentRoutes(attachments);
+  const integrations = new IntegrationInbox(db, workbenchEvents, (event) => {
+    try {
+      if (attachCiEvidence(requirements, event)) {
+        wire?.pushNow("requirements");
+        return;
+      }
+    } catch {
+      // Keep the original delivery for inspection when its version or provenance does not match.
+      if (captainOn && workbenchPolicies.get(event.projectId).inboundReview) {
+        captainStore.createReview({
+          kind: "ci_evidence_unlinked",
+          dedupeKey: `external-event:${event.id}`,
+          body: "An external CI check could not be linked to current evidence. Inspect its revision, task run and Git commit.",
+          data: { projectId: event.projectId, eventSequence: event.sequence },
+        });
+        captainSupervisor.requestTick();
+      }
+      return;
+    }
+    if (!captainOn || !workbenchPolicies.get(event.projectId).inboundReview)
+      return;
+    if (
+      event.type !== "document.published" &&
+      event.type !== "document.revised" &&
+      !(
+        event.type === "message.received" &&
+        event.payload.proposedRequirement === true
+      )
+    )
+      return;
+    captainStore.createReview({
+      kind: "requirement_source_update",
+      dedupeKey: `external-event:${event.id}`,
+      body: "A requirements source changed. Review its provenance and identify the affected requirement.",
+      data: {
+        projectId: event.projectId,
+        eventSequence: event.sequence,
+        type: event.type,
+      },
+    });
+    captainSupervisor.requestTick();
+  });
+  const inbound = integrationRoutes(integrations);
+  const knowledge = new KnowledgeService(db, {
+    events: workbenchEvents,
+    now,
+    evidence: requirementEvidenceFor(requirements),
+  });
+  const knowledgePublisher = new KnowledgeGitMirror({
+    root: join(dataDir, "engineering-home"),
+    knowledge,
+    events: workbenchEvents,
+    warn,
+  });
+  const dreamScheduler = new DreamingScheduler({
+    knowledge,
+    ...createModelDreamingProcessor({
+      models: () => running?.models,
+      model: () => captain.identity()?.model ?? undefined,
+    }),
+    now,
+    warn,
+  });
+
+  const answerCaptainInbox: Parameters<
+    typeof captainSessionTools
+  >[0]["answerInbox"] = async (interactionId, response) =>
+    await inbox.answerWith(
+      interactionId,
+      response,
+      async (sessionId, questionId, value) => {
+        const machine = router.machineOf(sessionId);
+        if (machine !== undefined) {
+          const result = (await router.forward("answer", {
+            session: sessionId,
+            questionId,
+            response: value,
+          })) as { answered?: unknown } | undefined;
+          return result?.answered === true;
+        }
+        const managed = await running?.sessions.session(sessionId);
+        return managed?.session.ask?.answer(questionId, value) === true;
+      },
+    );
+
+  const taskAsks = new TaskAsks({
+    tasks: taskRows,
+    runs: runRows,
+    agents,
+    board,
+    runner: taskRunner,
+    inbox,
+    answer: async (interactionId, response) =>
+      await answerCaptainInbox(interactionId, response),
+    captainOwns: (interaction, makerId) =>
+      captain.identity()?.agentId === makerId ||
+      captain.assignmentForInbox(interaction) !== undefined,
+    enabled: () => boardSettings(taskSettings).autoAnswerAsks,
+    changed: () => wire?.pushNow("inbox"),
+    warn,
+    timeoutMs: options.tasks?.askTimeoutMs,
+  });
+  inbox.onOpened((interaction) => taskAsks.opened(interaction));
+
+  // Each feature that adds tools, tool middleware or a question observer to sessions is one entry
+  // here; the order is the order its tools and middleware are installed in.
+  const productHooks: SessionHooks[] = [
+    { toolMiddleware: approvalMiddleware(inbox) },
+    {
+      sessionTools: knowledgeSessionTools({
+        knowledge,
+        captainId: () => captain.identity()?.agentId,
+        projectOf: (meta) => {
+          const owner = ownerOf(meta.conversationId, taskOfRun);
+          if (owner?.kind === "task" && owner.taskId !== undefined)
+            return taskRows.get(owner.taskId)?.projectId ?? undefined;
+          if (owner?.kind === "conversation")
+            return (
+              conversations.get(owner.conversationId)?.projectId ?? undefined
+            );
+          return undefined;
+        },
+      }),
+    },
+    {
+      sessionTools: requirementCaptainTools(
+        requirements,
+        () => captain.identity()?.agentId,
+        () => wire?.pushNow("requirements"),
+        workbenchPolicies,
+        workbenchEvents,
+        db,
+      ),
+    },
+    ...(runnerService === undefined
+      ? []
+      : [
+          {
+            sessionTools: runnerCaptainTools({
+              runner: runnerService,
+              policy: workbenchPolicies,
+              projectOfTask: (taskId) => taskRows.get(taskId)?.projectId,
+              resolveLaunch: resolveRunnerLaunch,
+              captainId: () => captain.identity()?.agentId,
+            }),
+          },
+        ]),
+    {
+      toolMiddleware: ({ meta }) =>
+        captain.identity()?.agentId === meta.agentId
+          ? [
+              {
+                name: "captain-redaction",
+                after(_name, _args, result) {
+                  return redactToolResult(result);
+                },
+              },
+            ]
+          : [],
+    },
+    {
+      sessionTools: captainSessionTools({
+        service: captain,
+        agents,
+        projects,
+        conversations,
+        timeline,
+        board,
+        tasks: taskRows,
+        inbox,
+        attachments,
+        memory: captainMemory,
+        server: () => running,
+        router,
+        answerInbox: answerCaptainInbox,
+        dataDir,
+      }),
+      /**
+       * Captain may not have the task tools (see `captain/pin.ts`), and a session's pin
+       * outlives the build that wrote it: another build on this data directory installs them and
+       * widens the pin, and the next Captain-aware open would then fail every run with
+       * `configured_tools_unavailable`. Narrowing the pin here is what keeps Captain runnable.
+       */
+      sessionAttach: async ({ meta, session }) => {
+        if (captain.identity()?.agentId !== meta.agentId) return;
+        const dropped = repairCaptainToolPin(session);
+        if (dropped.length > 0)
+          warn(
+            `[eta] session ${meta.id}: took tools Captain may not have off its pin: ${dropped.join(", ")}`,
+          );
+      },
+    },
+    {
+      sessionTools: engine.sessionTools,
+      askObserve: engine.askObserve,
+      sessionAttach: engine.sessionAttach,
+    },
+    { sessionTools: runner.sessionTools },
+    {
+      // A step moved in a task's session: its page is told. The journal takes the ledger a moment
+      // after the event, so the page reads it a moment later.
+      sessionAttach: ({ meta, session }) => {
+        const on = kernelOn(session.kernel.ctx);
+        const moved = () => taskSteps.changedSoon(meta.id, 100);
+        on("task:created", moved);
+        on("task:updated", moved);
+        on("task:removed", moved);
+        return Promise.resolve();
+      },
+    },
+    {
+      sessionTools: taskSessionTools({
+        board,
+        agents,
+        runner: taskRunner,
+        asks: taskAsks,
+        workspaceFor: taskWorkspaceFor,
+        captain: {
+          isCaptain: (agentId) => captain.identity()?.agentId === agentId,
+        },
+      }),
+    },
+    {
+      sessionTools: artifactSessionTools({
+        artifacts,
+        board,
+        limits,
+        taskOfRun,
+        isCaptain: (agentId) => captain.identity()?.agentId === agentId,
+        agentName: (agentId) => agents.get(agentId)?.name,
+      }),
+    },
+    {
+      sessionTools: pluginSessionTools({
+        plugins,
+        transportOf: (meta) => {
+          // Where the session runs: its row knows, and a session with no row is this process's.
+          const machineId =
+            conversations.ofSession(meta.id)?.machineId ??
+            runRows.bySession(meta.id)?.machineId;
+          const machine =
+            machineId === undefined || machineId === null
+              ? machines.primary()
+              : machines.get(machineId);
+          if (machine === undefined) throw new Error("no such machine");
+          return transport(machine);
+        },
+      }),
+      toolMiddleware: ({ meta }) => [
+        redactionMiddleware(() => plugins.redactionsFor(meta.agentId)),
+      ],
+    },
+    {
+      askObserve: (meta: SessionMeta) => inbox.askObserve(originOf(meta)),
+    },
+    ...(memory === undefined
+      ? []
+      : [
+          {
+            sessionTools: (input: Parameters<typeof memoryTools>[1]) =>
+              memoryTools(
+                memory,
+                { ...input, meta: originOf(input.meta) },
+                () => captain.memoryEnabled(input.meta),
+              ),
+          },
+        ]),
+    ...(web === undefined ? [] : [{ sessionTools: webSessionTools(web) }]),
+    { sessionTools: widgetSessionTools() },
+  ];
+  // What the product's tools are, as a daemon's sessions get them (specs the daemon calls back).
+  later.hooks = combineSessionHooks(productHooks);
+  const sessionHooks = later.hooks;
+  later.inbox = inbox;
+
+  return {
+    engine,
+    board,
+    requirements,
+    knowledge,
+    archiver,
+    draftExpirer,
+    hub,
+    captain,
+    captainSupervisor,
+    scheduler,
+    routines: { store: routines, runner, service: routineService },
+    sessionHooks,
+    memoryEnabledFor: (meta) => captain.memoryEnabled(meta),
+    baseSystemPromptFor: () => captain.basePrompt(),
+    generated,
+    skillDirsFor: (meta) => plugins.skillDirsFor(meta),
+    runtimeExtrasFor: (meta) => plugins.runtimeExtrasFor(meta),
+    mcp,
+    fetch: async (request) =>
+      (await inbound(request)) ??
+      (await hub.route(request)) ??
+      (await mcp.route(request)) ??
+      (await artifactRoutes(request)) ??
+      (await attachmentRoutes(request)) ??
+      upgradeRoutes(request, dataDir),
+    remote: router,
+    endpoints: [hub.endpoint],
+    setPrivateNetwork: (privateNetwork) =>
+      web?.setPrivateNetwork(privateNetwork),
+    close: async () => {
+      // The runs stop first: they work through the links and the session host.
+      archiver.stop();
+      draftExpirer.stop();
+      captainSupervisor.stop();
+      taskSteps.stop();
+      await taskRunner.detach();
+      hub.close();
+      mirrors.detach();
+      plugins.close();
+      await mcp.close();
+      await captainAudit.close();
+      await web?.close();
+    },
+    async mount(server) {
+      running = server;
+      wire = server.wire;
+      if (captainOn) await captain.ensure();
+      // Sessions on other machines show on this wire like any other; the ones that already
+      // exist are known from the participants that hold them.
+      mirrors.attach(server.wire, () =>
+        machines
+          .list()
+          .filter((machine) => machine.kind === "daemon")
+          .flatMap((machine) =>
+            [
+              ...conversations.sessionsOn(machine.id),
+              ...runRows.sessionsOn(machine.id),
+            ].map((session) => ({ session, machineId: machine.id })),
+          ),
+      );
+      const pending = new Set([
+        "agents",
+        "machines",
+        "projects",
+        "places",
+        "conversations",
+        ...(captainOn ? ["captain"] : []),
+        "routines",
+        "tasks",
+        "requirements",
+        "knowledge",
+        "integrations",
+        "runner",
+        "workbenchPolicy",
+        "artifacts",
+        "inbox",
+        "usage",
+        "plugins",
+        "mcp",
+        "skills",
+        ...(options.acp === undefined ? [] : ["acp"]),
+        ...(memory === undefined ? [] : ["memory"]),
+      ]);
+      let ready!: () => void;
+      const everyone = new Promise<void>((resolve) => {
+        ready = resolve;
+      });
+      const applied = (name: string) => () => {
+        pending.delete(name);
+        if (pending.size === 0) ready();
+      };
+      const shared = { agents, machines, projects, conversations, timeline };
+      await plugins.start();
+      const catalogCache = new CatalogCache(db, { maxRowBytes: 1024 * 1024 });
+      const composio = new Composio({
+        db,
+        key: secretKey,
+        settings: new SettingStore(db),
+        cache: catalogCache,
+      });
+      // A connected toolkit is a plugin of the agents; the sessions behind them are made from what
+      // Composio says is connected, without holding up the start.
+      plugins.setVirtual(composio);
+      void composio.follow().catch(() => undefined);
+      server.mount(
+        "plugins",
+        pluginsPlugin(
+          {
+            plugins,
+            agents,
+            market: new Market({
+              settings: new SettingStore(db),
+              plugins,
+              dataDir,
+              cache: catalogCache,
+              composio,
+            }),
+            composio,
+            mcp,
+            icons: new IconCache(db),
+            settings: new SettingStore(db),
+          },
+          applied("plugins"),
+        ),
+      );
+      server.mount(
+        "agents",
+        agentsPlugin(
+          {
+            ...shared,
+            policies,
+            dataDir,
+            db,
+            engine,
+            runner: taskRunner,
+            plugins,
+            changed,
+            runtimes: options.runtimes,
+            modelLevels: (model) => {
+              const { provider, modelId } = parseModelId(model);
+              const found = server.models.getModel(provider, modelId);
+              return found === undefined ? undefined : thinkingLevelsFor(found);
+            },
+            machineRuntimes: async (machineId, fresh) => {
+              const link = hub.link(machineId);
+              if (link === undefined)
+                throw new Error(
+                  `${machines.get(machineId)?.name ?? machineId} is not online`,
+                );
+              return await runtimeListOn(link, fresh);
+            },
+            runtimeAccount: options.runtimeAccount,
+            machineRuntimeAccount: async (machineId, runtime) => {
+              const link = hub.link(machineId);
+              if (link === undefined)
+                throw new Error(
+                  `${machines.get(machineId)?.name ?? machineId} is not online`,
+                );
+              return await link.daemon(
+                "runtimeAccount",
+                { runtime },
+                { timeoutMs: 70_000 },
+              );
+            },
+            capturePrompt: (input) => {
+              captainStore.appendPromptVersion({
+                subjectId: input.agentId,
+                kind: input.kind,
+                content: input.content,
+                actorAgentId: input.actorAgentId,
+              });
+            },
+          },
+          applied("agents"),
+        ),
+      );
+      const acpService =
+        options.acp === undefined
+          ? undefined
+          : new AcpService({
+              local: options.acp,
+              machines,
+              link: (machineId) => hub.link(machineId),
+              agents: () => agents.list(),
+              groupCountOf: (agentId) =>
+                conversations
+                  .list()
+                  .filter(
+                    (conversation) =>
+                      conversation.kind === "group" &&
+                      conversations.participant(conversation.id, agentId) !==
+                        undefined,
+                  ).length,
+              isAgentBusy: (agentId) =>
+                timeline.agentStatuses().has(agentId) ||
+                runRows.openOfAgent(agentId).length > 0,
+              deleteAgent: (agentId, reason) =>
+                deleteAgent(
+                  {
+                    dataDir,
+                    db,
+                    agents,
+                    machines,
+                    projects,
+                    policies,
+                    engine,
+                    runner: taskRunner,
+                  },
+                  agentId,
+                  { reason },
+                ),
+              afterAgentsDeleted: () => {
+                changed("all");
+                wire?.pushNow("tasks");
+                wire?.pushNow("acp");
+              },
+              changed: () => wire?.pushNow("acp"),
+            });
+      server.mount(
+        "machines",
+        machinesPlugin(
+          {
+            machines,
+            hub,
+            removePreview: (machineId) =>
+              previewRemoveMachine(
+                {
+                  machines,
+                  agents,
+                  projects,
+                  conversations,
+                  runs: runRows,
+                  timeline,
+                },
+                machineId,
+              ),
+            remove: async (machineId) =>
+              await removeMachine(
+                {
+                  dataDir,
+                  db,
+                  machines,
+                  agents,
+                  projects,
+                  conversations,
+                  policies,
+                  timeline,
+                  engine,
+                  runs: runRows,
+                  runner: taskRunner,
+                  hub,
+                  targets,
+                  attachments,
+                  mirrors,
+                  plugins,
+                  acp: acpService,
+                  changed,
+                  pushAfterRemove: () => {
+                    wire?.pushNow("tasks");
+                    wire?.pushNow("acp");
+                    wire?.pushNow("artifacts");
+                  },
+                },
+                machineId,
+              ),
+            changed: () => {
+              changed();
+              // The limit may have moved: runs that were waiting for a slot can start.
+              taskRunner.pump();
+            },
+            defaultUrl: async () =>
+              await defaultDaemonUrl(
+                options.hostname ?? "127.0.0.1",
+                server.server.port,
+                options.tailscale,
+              ),
+            tailnetUrl: async () =>
+              await tailnetDaemonUrl(
+                options.hostname ?? "127.0.0.1",
+                server.server.port,
+                options.tailscale,
+              ),
+            tailscale: options.tailscale,
+            builds: options.daemonBuilds,
+            ssh: options.ssh ?? sshRunner(join(dataDir, "run")),
+            accessToken: options.accessToken,
+          },
+          applied("machines"),
+        ),
+      );
+      server.mount(
+        "projects",
+        projectsPlugin(
+          { ...shared, hub, places: placeStore, onMachine, changed },
+          applied("projects"),
+        ),
+      );
+      server.mount(
+        "places",
+        placesPlugin(
+          {
+            machines,
+            projects,
+            places: placeStore,
+            onMachine,
+            changed: () => wire?.pushNow("places"),
+          },
+          applied("places"),
+        ),
+      );
+      server.mount(
+        "conversations",
+        conversationsPlugin(
+          {
+            ...shared,
+            policies,
+            engine,
+            attachments,
+            targets,
+            changed,
+            created,
+          },
+          applied("conversations"),
+        ),
+      );
+      if (captainOn)
+        server.mount(
+          "captain",
+          captainPlugin(
+            { service: captain, policies, conversations, changed },
+            applied("captain"),
+          ),
+        );
+      server.mount(
+        "routines",
+        routinesPlugin(
+          {
+            store: routines,
+            service: routineService,
+            runner,
+            scheduler,
+            now,
+            changed: routinesChanged,
+          },
+          applied("routines"),
+        ),
+      );
+      server.mount(
+        "tasks",
+        tasksPlugin(
+          {
+            board,
+            runner: taskRunner,
+            usage: taskUsage,
+            steps: taskSteps,
+            workspaceFor: taskWorkspaceFor,
+            settings: taskSettings,
+            attachments,
+            settingsChanged: () => {
+              archiver.sweep();
+              draftExpirer.sweep();
+            },
+          },
+          applied("tasks"),
+        ),
+      );
+      server.mount(
+        "artifacts",
+        artifactsPlugin({ artifacts, board }, applied("artifacts")),
+      );
+      server.mount(
+        "requirements",
+        requirementsPlugin(requirements, applied("requirements")),
+      );
+      server.mount(
+        "knowledge",
+        knowledgePlugin(
+          {
+            knowledge,
+            events: workbenchEvents,
+            scheduler: dreamScheduler,
+            publisher: knowledgePublisher,
+          },
+          applied("knowledge"),
+        ),
+      );
+      server.mount(
+        "integrations",
+        integrationsPlugin(integrations, applied("integrations")),
+      );
+      server.mount(
+        "runner",
+        runnerExecutionPlugin(
+          { service: runnerService, resolveLaunch: resolveRunnerLaunch },
+          applied("runner"),
+        ),
+      );
+      server.mount(
+        "workbenchPolicy",
+        workbenchPolicyPlugin(workbenchPolicies, applied("workbenchPolicy")),
+      );
+      server.mount(
+        "inbox",
+        inboxPlugin(
+          {
+            inbox,
+            visible: (interaction) =>
+              interaction.status !== "pending" ||
+              (captain.assignmentForInbox(interaction) === undefined &&
+                !taskAsks.holds(interaction)),
+          },
+          applied("inbox"),
+        ),
+      );
+      server.mount("usage", usagePlugin(usage, applied("usage")));
+      server.mount(
+        "upgrade",
+        upgradePlugin(
+          {
+            dataDir,
+            busy: () => busyAgents(dataDir),
+            settings: new SettingStore(db),
+            ...options.upgrade,
+          },
+          applied("upgrade"),
+        ),
+      );
+      server.mount(
+        "skills",
+        skillFilesPlugin(
+          new SkillFileService({ machines, projects, hub }),
+          applied("skills"),
+        ),
+      );
+      server.mount("mcp", mcpPlugin({ service: mcp }, applied("mcp")));
+      if (acpService !== undefined)
+        server.mount("acp", acpPlugin({ service: acpService }, applied("acp")));
+      if (memory !== undefined)
+        server.mount(
+          "memory",
+          memoryPlugin({ client: memory }, applied("memory")),
+        );
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                `the product plugins did not start: ${[...pending].join(", ")}`,
+              ),
+            ),
+          MOUNT_TIMEOUT_MS,
+        );
+      });
+      try {
+        await Promise.race([everyone, late]);
+      } finally {
+        clearTimeout(timer);
+      }
+      // Everything the runs need is in place: the queue is looked at now.
+      if (options.tasks?.runs !== false) taskRunner.attach();
+      if (captainOn) captainSupervisor.start();
+      // Warm the primary catalog too, even when nobody opens the runtime settings.
+      void options.runtimes?.(false).catch(() => undefined);
+    },
+  };
+}
+
+/**
+ * The address a new machine is told to dial when the user does not say. On a host that listens on
+ * its tailnet address (or on every interface) and is on a tailnet, its MagicDNS name: what every
+ * node of the tailnet can reach. Otherwise the interface it listens on, or the computer's name
+ * when that is every interface.
+ */
+async function defaultDaemonUrl(
+  bound: string,
+  port: number,
+  tailscale: Tailscale | undefined,
+): Promise<string> {
+  const tailnet = await tailnetDaemonUrl(bound, port, tailscale);
+  if (tailnet !== undefined) return tailnet;
+  if (bound === "0.0.0.0" || bound === "::")
+    return `http://${hostname()}:${port}`;
+  return `http://${bound.includes(":") ? `[${bound}]` : bound}:${port}`;
+}
+
+/** This host on its tailnet, by MagicDNS name, when it is on one and listens there. */
+async function tailnetDaemonUrl(
+  bound: string,
+  port: number,
+  tailscale: Tailscale | undefined,
+): Promise<string | undefined> {
+  const every = bound === "0.0.0.0" || bound === "::";
+  const status = await tailscale?.status();
+  if (status === undefined || !(every || status.self.addresses.includes(bound)))
+    return undefined;
+  const name = status.self.dnsName || status.self.addresses[0];
+  if (name === undefined || name === "") return undefined;
+  return `http://${name.includes(":") ? `[${name}]` : name}:${port}`;
+}

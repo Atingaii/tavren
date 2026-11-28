@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Tavren original mark: three forwarding path arms converging seamlessly into one forward junction -->
+  <path
+    d="M7 11H17.5L35 28.5H25L14.5 18H7V11ZM7 28.5H35L31.5 32L35 35.5H7V28.5ZM7 46H14.5L25 35.5H35L17.5 53H7V46Z"
+    fill="#0D7A6E"
+  />
+  <path
+    d="M35 28.5H44L37.5 22L42.5 17L57.5 32L42.5 47L37.5 42L44 35.5H35L31.5 32L35 28.5Z"
+    fill="#14B8A6"
+  />
+</svg>

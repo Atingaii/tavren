@@ -1,0 +1,127 @@
+/**
+ * Build the host as a release ships it: `apps/eta/out/host/`, or the directory given.
+ *
+ *   bun apps/eta/scripts/build-host.ts [out]
+ *
+ * One file, `eta-host` (`eta-host.exe` on Windows): the host (`apps/eta`) compiled with everything
+ * it reads at run time inside it. `apps/eta/scripts/embed.ts` generates the entry that embeds them, and
+ * `apps/eta/src/resources.ts` is how the host finds them:
+ *
+ *   migrations/     apps/eta/src/migrations
+ *   web/            apps/client/dist/Eta, the page (built first: `bun run --cwd apps/client package:web`), and
+ *                   THIRD_PARTY_NOTICES.md, written here next to it
+ *   cpa/            CLIProxyAPI for this platform, and `cpa-launcher` next to it
+ *   daemon/         eta-daemon for every platform, compressed, with its manifest
+ *
+ * The host is the same build as the daemons it carries: it takes their version from their manifest
+ * (`ETA_DAEMON_VERSION`, or what `apps/daemon/scripts/build.ts` makes of the commit) and the commit
+ * from git, by `--define` (`apps/eta/src/version.ts`). `ETA_HOST_UPSTREAM` is the repository the
+ * build takes its upgrades from (`apps/eta/src/upgrade/upstream.ts`): `release.yml` names its own,
+ * which is how a fork's builds come to follow the fork.
+ *
+ * The cpajs platform packages are external to the bundle: their table names every platform, the
+ * install has one, and the compiled host is handed its binary by path instead.
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import process from "node:process";
+import { parseUpstream } from "@eta/releases";
+import { $ } from "bun";
+import { bunExecutable } from "./bun-executable";
+import { writeEmbedded } from "./embed";
+import { thirdPartyNotices } from "./notices";
+
+const root = resolve(import.meta.dir, "../../..");
+const app = join(root, "apps", "eta");
+const out = resolve(process.argv[2] ?? join(app, "out", "host"));
+
+const selectedWeb = process.env.ETA_WEB_DIR?.trim();
+const web = selectedWeb
+  ? resolve(root, selectedWeb)
+  : join(root, "apps", "client", "dist", "Tavren");
+if (!existsSync(join(web, "index.html"))) {
+  console.error(
+    selectedWeb
+      ? `no built frontend at ${web}: build ETA_WEB_DIR first`
+      : `no built page at ${web}: run \`bun run --cwd apps/client package:web\` first`,
+  );
+  process.exit(1);
+}
+
+mkdirSync(out, { recursive: true });
+
+// With the page, so the one file carries its notices and the host serves them.
+writeFileSync(join(web, "THIRD_PARTY_NOTICES.md"), thirdPartyNotices(root));
+
+// The daemon for every platform it runs on: what this host keeps its machines at and installs new
+// ones from (`apps/eta/src/machines/builds.ts`).
+const daemonDist = process.env.ETA_DAEMON_DIST?.trim();
+if (!daemonDist) {
+  await $`${bunExecutable()} run --cwd ${join(root, "apps", "daemon")} build:all`;
+}
+const daemons = daemonDist
+  ? resolve(root, daemonDist)
+  : join(root, "apps", "daemon", "out", "dist");
+const { version } = JSON.parse(
+  readFileSync(join(daemons, "manifest.json"), "utf8"),
+) as { version: string };
+const commit = (
+  await $`git rev-parse --short=12 HEAD`.cwd(root).quiet().nothrow()
+).stdout
+  .toString()
+  .trim();
+
+// Native builds use the installed cpajs binary. A cross build supplies the matching CPA package.
+const target = process.env.ETA_HOST_TARGET?.trim() || "bun";
+const crossCpa = process.env.ETA_CPA_BINARY?.trim();
+if (target !== "bun" && !crossCpa) {
+  throw new Error(
+    "Set ETA_CPA_BINARY to the CLIProxyAPI binary for ETA_HOST_TARGET.",
+  );
+}
+let cpa: string;
+if (crossCpa) {
+  cpa = resolve(root, crossCpa);
+} else {
+  const server = (await import(Bun.resolveSync("@cpajs/cpa/server", app))) as {
+    resolveBinary: () => { path: string };
+  };
+  cpa = server.resolveBinary().path;
+}
+const launcher = join(dirname(cpa), "cpa-launcher");
+
+const entry = await writeEmbedded({
+  out: join(app, "out", "embed"),
+  web,
+  daemons,
+  cpa: existsSync(launcher) ? [cpa, launcher] : [cpa],
+});
+
+const externals = [
+  "darwin",
+  "win32",
+  "linux",
+  "freebsd",
+  "openbsd",
+  "netbsd",
+].flatMap((os) => ["--external", `@cpajs/${os}-*`]);
+const upstream = process.env.ETA_HOST_UPSTREAM?.trim();
+const brand = process.env.ETA_HOST_BRAND === "tavren" ? "tavren" : undefined;
+const defines = [
+  `ETA_HOST_VERSION=${JSON.stringify(version)}`,
+  `ETA_HOST_COMMIT=${JSON.stringify(commit)}`,
+  ...(brand === undefined ? [] : [`ETA_HOST_BRAND=${JSON.stringify(brand)}`]),
+  // Read now: a build that cannot upgrade would only find out in the field.
+  ...(upstream
+    ? [`ETA_HOST_UPSTREAM=${JSON.stringify(parseUpstream(upstream).api)}`]
+    : []),
+].flatMap((define) => ["--define", define]);
+const filename = brand ?? "eta-host";
+const windows =
+  target === "bun"
+    ? process.platform === "win32"
+    : target.startsWith("bun-windows-");
+const outfile = windows ? `${filename}.exe` : filename;
+await $`${bunExecutable()} build --compile --target=${target} ${defines} ${externals} ${entry} --outfile ${join(out, outfile)}`;
+
+console.log(`built the host ${version} in ${out}`);

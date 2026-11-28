@@ -1,0 +1,2 @@
+# Unified diff context lines keep a leading space even when empty.
+/apps/eta/src/execution/runner/upstream/strict-resume.patch whitespace=-blank-at-eol
