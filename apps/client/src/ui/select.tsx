@@ -2,7 +2,7 @@ import type { LlmModel, ProvidersView } from "@eta/client-contracts";
 import type { TextStyle, ViewStyle } from "nsh";
 import type { SelectProps } from "nsh/base";
 import { etaModelThinking } from "@eta/client-contracts";
-import { safeArea, signal, View } from "nsh";
+import { computed, Image, safeArea, signal, View } from "nsh";
 import { Select } from "nsh/base";
 import {
   canHover,
@@ -27,8 +27,17 @@ import {
   textFaces,
   textStyle,
 } from "../components/theme";
-import { control, icon, space, weight } from "../components/tokens";
+import {
+  control,
+  icon,
+  radius,
+  shadow,
+  space,
+  weight,
+} from "../components/tokens";
 import { uiText, useText } from "../i18n";
+import { tintedLogo } from "../pages/settings/models/logos";
+import { runtimeLogo } from "../pages/settings/runtimes/logos";
 import { useHost } from "../services/host";
 import { createTypeahead } from "./behaviors";
 import { Button } from "./button";
@@ -45,6 +54,7 @@ const sheetMaxHeight = "80%";
 const popupWidth = 336;
 const popupHeight = 312;
 const searchHeight = 36;
+const modelRowHeight = 44;
 
 /**
  * NSH's `Select`, shown as the layout says (`menuPresentation`): a sheet at
@@ -250,6 +260,9 @@ export function useModels() {
           name: model.name,
           provider: "Gateway",
           thinking: etaModelThinking(model),
+          logo: runtimeLogo(model.connector, model.connector),
+          contextWindow: model.contextWindow,
+          images: false,
         })),
       ...configured
         .filter((provider) => provider.id !== "llm")
@@ -259,10 +272,61 @@ export function useModels() {
             name: model.name ?? model.id,
             provider: provider.name,
             thinking: etaModelThinking(model),
+            logo: runtimeLogo(
+              `acp.${provider.id}`,
+              provider.name ?? provider.id,
+            ),
+            contextWindow: model.contextWindow,
+            images: model.input?.includes("image") ?? false,
           })),
         ),
     ];
   };
+}
+
+function ModelMark(props: { logo?: string; size: number }) {
+  const c = colors();
+  return (
+    <View
+      style={{
+        width: props.size,
+        height: props.size,
+        flexShrink: 0,
+        borderRadius: radius.md,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: c().selected,
+      }}
+    >
+      <If
+        when={props.logo}
+        else={<Icon name="terminal" size={icon.sm} tone="muted" />}
+      >
+        {(logo) => (
+          <Image
+            src={
+              logo().startsWith("data:")
+                ? logo()
+                : tintedLogo(logo(), c().mutedInk)
+            }
+            fadeDuration={0}
+            style={{ width: icon.sm, height: icon.sm }}
+          />
+        )}
+      </If>
+    </View>
+  );
+}
+
+function modelDetails(model: ReturnType<ReturnType<typeof useModels>>[number]) {
+  const contextWindow = model.contextWindow;
+  const context =
+    contextWindow && contextWindow > 0
+      ? uiText("modelPickerContext", { count: contextWindow.toLocaleString() })
+      : "";
+  return [context, model.images && uiText("modelPickerImages")]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function ModelSelect(props: {
@@ -280,8 +344,11 @@ export function ModelSelect(props: {
   const surfaceInsets = screenInsets();
   const bottomInset = () => Math.max(safeArea().bottom, surfaceInsets().bottom);
   const models = useModels();
-  const items = () => {
-    const all = models().map((model) => ({
+  const byId = computed(
+    () => new Map(models().map((model) => [model.id, model])),
+  );
+  const items = computed(() => {
+    const all = [...byId().values()].map((model) => ({
       value: model.id,
       title: model.name,
       group: model.provider,
@@ -293,7 +360,8 @@ export function ModelSelect(props: {
         group: "Current model",
       });
     return all;
-  };
+  });
+  const selectedModel = () => byId().get(props.value);
   return (
     <Select
       accessibilityLabel={uiText("model")}
@@ -314,6 +382,8 @@ export function ModelSelect(props: {
               borderTopWidth: 1,
               borderColor: c().strong,
               backgroundColor: c().canvas,
+              borderTopStartRadius: radius.lg,
+              borderTopEndRadius: radius.lg,
               maxHeight: sheetMaxHeight,
               paddingBottom: space[8] + bottomInset(),
             }
@@ -322,6 +392,8 @@ export function ModelSelect(props: {
               borderWidth: 1,
               borderColor: c().strong,
               backgroundColor: c().canvas,
+              borderRadius: radius.lg,
+              boxShadow: [shadow.popover],
               maxHeight: popupHeight,
             }
       }
@@ -347,7 +419,7 @@ export function ModelSelect(props: {
           ? sheetRowHeight
           : touchScreen
             ? touchRow
-            : control.md,
+            : modelRowHeight,
         paddingHorizontal: 0,
         color: c().ink,
         fontFamily: fontFamily(fonts().interface),
@@ -366,38 +438,61 @@ export function ModelSelect(props: {
           </Label>
         </View>
       }
-      renderItem={(item) => (
-        <View
-          style={{
-            ...row,
-            flex: 1,
-            height: phone()
-              ? sheetRowHeight
-              : touchScreen
-                ? touchRow
-                : control.md,
-            gap: phone() ? space[12] : space[8],
-            paddingHorizontal: phone() ? space[16] : space[12],
-            ...(phone() ? { borderTopWidth: 1, borderColor: c().border } : {}),
-            backgroundColor:
-              item.value === props.value ? c().selected : "transparent",
-          }}
-        >
-          <Label
-            variant="small"
-            lines={1}
-            tone={item.disabled ? "faint" : "ink"}
-            style={{ flex: 1 }}
+      renderItem={(item) => {
+        const model = () => byId().get(item.value);
+        const details = () => {
+          const resolved = model();
+          return resolved ? modelDetails(resolved) : "";
+        };
+        return (
+          <View
+            style={{
+              ...row,
+              flex: 1,
+              height: phone()
+                ? sheetRowHeight
+                : touchScreen
+                  ? touchRow
+                  : modelRowHeight,
+              gap: phone() ? space[12] : space[8],
+              paddingHorizontal: phone() ? space[16] : space[12],
+              ...(phone()
+                ? { borderTopWidth: 1, borderColor: c().border }
+                : {}),
+              backgroundColor:
+                item.value === props.value ? c().selected : "transparent",
+            }}
           >
-            {item.title}
-          </Label>
-          <View style={{ width: space[12], height: space[12], flexShrink: 0 }}>
-            <If when={item.value === props.value}>
-              <Icon name="check" size={icon.sm} />
-            </If>
+            <ModelMark logo={model()?.logo} size={space[24]} />
+            <View style={{ flex: 1, minWidth: 0, gap: space[2] }}>
+              <Label
+                variant="small"
+                lines={1}
+                tone={item.disabled ? "faint" : "ink"}
+                weight={
+                  item.value === props.value ? weight.strong : weight.regular
+                }
+              >
+                {item.title}
+              </Label>
+              <If when={details()}>
+                {(line) => (
+                  <Label variant="caption" lines={1} tone="muted">
+                    {line()}
+                  </Label>
+                )}
+              </If>
+            </View>
+            <View
+              style={{ width: space[12], height: space[12], flexShrink: 0 }}
+            >
+              <If when={item.value === props.value}>
+                <Icon name="check" size={icon.sm} />
+              </If>
+            </View>
           </View>
-        </View>
-      )}
+        );
+      }}
       trigger={
         <View
           hoverStyle={canHover ? { borderColor: c().strong } : undefined}
@@ -410,10 +505,16 @@ export function ModelSelect(props: {
             borderWidth: 1,
             borderColor: c().border,
             backgroundColor: c().canvas,
+            borderRadius: radius.md,
             cursor: "pointer",
             ...props.triggerStyle,
           }}
         >
+          <If when={selectedModel()}>
+            {(selected) => (
+              <ModelMark logo={selected().logo} size={space[20]} />
+            )}
+          </If>
           <Label variant="small" lines={1} style={{ flex: 1 }}>
             {items().find((item) => item.value === props.value)?.title ??
               props.placeholder ??

@@ -646,4 +646,17 @@ export const tasksMessages = {
     "已为 #{{number}} 开启新会话",
   ],
   taskCrewActivity: ["Collaborating run", "协作运行"],
+  taskProgressSummary: [
+    "{{done}}/{{total}} done · {{percent}}%",
+    "已完成 {{done}}/{{total}} · {{percent}}%",
+  ],
+  taskMarkDone: ["Mark #{{number}} done", "将 #{{number}} 标为已完成"],
+  taskCollapseSubtasks: ["Collapse subtasks", "收起子任务列表"],
+  taskExpandSubtasks: ["Expand subtasks", "展开子任务列表"],
+  taskQueueReasonBusy: ["Waiting for previous run", "等待上一次运行结束"],
+  taskQueueReasonDeps: ["Waiting for prerequisites", "等待前置任务就绪"],
+  taskQueueReasonFull: ["Waiting for machine capacity", "等待主机并发槽位"],
+  taskQueueReasonOffline: ["Waiting for machine online", "等待主机恢复在线"],
+  taskPixelStartingHint: ["Initializing runtime session", "正在初始化运行会话"],
+  taskPixelRunningHint: ["Executing live session", "实时会话执行中"],
 } as const;

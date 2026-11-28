@@ -10,7 +10,6 @@ import {
   Label,
   row,
 } from "../../components";
-import { Spinner } from "../../components/spinner";
 import { StatusDot } from "../../components/status-dot";
 import { border, control, icon, space, weight } from "../../components/tokens";
 import { uiText } from "../../i18n";
@@ -27,6 +26,61 @@ import {
 import { isWorkableTaskStatus } from "./task-detail-state";
 
 const metaLabelWidth = 84;
+const pixelSize = 3;
+const pixelRows = {
+  queued: ["000", "111", "000"],
+  starting: ["010", "111", "010"],
+  running: ["101", "111", "101"],
+} as const;
+
+function runHint(run: TaskRunView): string | undefined {
+  switch (run.status) {
+    case "queued": {
+      const reasons = {
+        task_busy: "taskQueueReasonBusy",
+        waiting_deps: "taskQueueReasonDeps",
+        machine_full: "taskQueueReasonFull",
+        machine_offline: "taskQueueReasonOffline",
+      } as const;
+      return run.queueReason ? uiText(reasons[run.queueReason]) : undefined;
+    }
+    case "starting":
+      return uiText("taskPixelStartingHint");
+    case "running":
+      return uiText("taskPixelRunningHint");
+    default:
+      return undefined;
+  }
+}
+
+function RunPixels(props: { phase: keyof typeof pixelRows }) {
+  const c = colors();
+  return (
+    <View
+      testID={`task-loading-${props.phase}`}
+      accessibilityElementsHidden
+      style={{ gap: border.hair }}
+    >
+      <Each of={pixelRows[props.phase]}>
+        {(pixels) => (
+          <View style={{ ...row, gap: border.hair }}>
+            <Each of={pixels().split("")}>
+              {(pixel) => (
+                <View
+                  style={{
+                    width: pixelSize,
+                    height: pixelSize,
+                    backgroundColor: pixel() === "1" ? c().blue : c().border,
+                  }}
+                />
+              )}
+            </Each>
+          </View>
+        )}
+      </Each>
+    </View>
+  );
+}
 
 function shortId(value: string) {
   return value.length > 22 ? `${value.slice(0, 12)}…${value.slice(-6)}` : value;
@@ -153,18 +207,33 @@ export function TaskExecutionCard(props: {
               size="caption"
             />
           </View>
-          <Badge
-            label={
-              active() && latest()
-                ? `${runStatusBadge(latest()).label} · ${runElapsed(latest()!, now())}`
-                : runStatusBadge(latest()).label
-            }
-            tone={runStatusBadge(latest()).tone}
-            size="caption"
-            leading={
-              active() ? <Spinner size={icon.sm} tone="blue" /> : undefined
-            }
-          />
+          <View
+            style={{ ...row, flexWrap: "wrap", gap: space[4] }}
+            tooltip={latest() ? runHint(latest()!) : undefined}
+          >
+            <Badge
+              label={
+                active() && latest()
+                  ? `${runStatusBadge(latest()).label} · ${runElapsed(latest()!, now())}`
+                  : runStatusBadge(latest()).label
+              }
+              tone={runStatusBadge(latest()).tone}
+              size="caption"
+              leading={
+                <If
+                  when={
+                    latest()?.status === "queued" ||
+                    latest()?.status === "starting" ||
+                    latest()?.status === "running"
+                  }
+                >
+                  <RunPixels
+                    phase={latest()!.status as keyof typeof pixelRows}
+                  />
+                </If>
+              }
+            />
+          </View>
         </View>
 
         <If when={hasBody()}>

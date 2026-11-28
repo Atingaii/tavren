@@ -13,6 +13,7 @@ import { embeddedFiles } from "./resources";
 
 /** The immutable names the web build writes under `assets/` are the only ones safe to cache for good. */
 const IMMUTABLE = "public, max-age=31536000, immutable";
+const WEB_ENCODINGS = { br: ".br", gzip: ".gz" } as const;
 
 /** The page's files, each at a path under `root`. */
 interface WebFiles {
@@ -48,6 +49,47 @@ function embedded(files: Readonly<Record<string, string>>): WebFiles {
         : Bun.file(inside, { type: Bun.file(path).type });
     },
   };
+}
+
+async function serveFile(
+  web: WebFiles,
+  path: string,
+  file: BunFile,
+  cache: string,
+  acceptEncoding: string | null,
+): Promise<Response> {
+  const headers = new Headers({
+    "cache-control": cache,
+    vary: "Accept-Encoding",
+  });
+  if (!acceptEncoding) return new Response(file, { headers });
+
+  const quality = new Map<string, number>();
+  for (const entry of acceptEncoding.toLowerCase().split(",")) {
+    const match =
+      /^([\w*.-]+)(?:\s*;\s*q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?$/u.exec(
+        entry.trim(),
+      );
+    if (match) quality.set(match[1]!, Number(match[2] ?? 1));
+  }
+  const rate = (coding: string) => quality.get(coding) ?? quality.get("*") ?? 0;
+  const identity =
+    quality.get("identity") ?? (quality.get("*") === 0 ? 0 : undefined);
+  // Pick Brotli when the client rates both compressed siblings equally.
+  const alternatives = Object.entries(WEB_ENCODINGS).sort(
+    ([left], [right]) => rate(right) - rate(left),
+  );
+  for (const [coding, suffix] of alternatives) {
+    if (rate(coding) === 0 || rate(coding) < (identity ?? 0)) break;
+    const compressed = await web.file(path + suffix);
+    if (compressed === undefined) continue;
+    headers.set("content-encoding", coding);
+    if (file.type) headers.set("content-type", file.type);
+    return new Response(compressed, { headers });
+  }
+  return identity === 0
+    ? new Response(null, { status: 406, headers })
+    : new Response(file, { headers });
 }
 
 /**
@@ -97,19 +139,23 @@ export function createWebRoutes(
     if (path !== root && !path.startsWith(root + sep)) return undefined;
 
     const file = await web.file(path);
+    const encoding = request.headers.get("accept-encoding");
     if (file !== undefined) {
       const assets = path.startsWith(join(root, "assets") + sep);
-      return new Response(file, {
-        headers: { "cache-control": assets ? IMMUTABLE : "no-cache" },
-      });
+      return await serveFile(
+        web,
+        path,
+        file,
+        assets ? IMMUTABLE : "no-cache",
+        encoding,
+      );
     }
     // A missing file under assets/ is a missing file: answering it with the page would hand
     // the browser HTML where it asked for a script.
     if (decoded.startsWith("/assets/")) return undefined;
-    const index = await web.file(join(root, "index.html"));
+    const indexPath = join(root, "index.html");
+    const index = await web.file(indexPath);
     if (index === undefined) return undefined;
-    return new Response(index, {
-      headers: { "cache-control": "no-cache" },
-    });
+    return await serveFile(web, indexPath, index, "no-cache", encoding);
   };
 }

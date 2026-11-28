@@ -6,11 +6,12 @@ import { colors, focusRing, Label, row, RowChevron } from "../components";
 import { AgentFace } from "../components/agent-face";
 import { touchScreen } from "../components/menu";
 import { StatusDot } from "../components/status-dot";
-import { avatar, radius, space, weight } from "../components/tokens";
+import { avatar, border, space, weight } from "../components/tokens";
 import { relativeTime, useHost } from "../services/host";
+import { MonoChip } from "../ui";
 import { RailEntry } from "./rail-controls";
 
-const groupRowHeight = { phone: 64, regular: 52 } as const;
+const groupRowHeight = { phone: 64, regular: 48 } as const;
 /** A phone's group row: its members' faces, overlapped. */
 const facesWidth = 36;
 
@@ -50,19 +51,22 @@ export function GroupRow(props: {
       onPress={() => props.onPress()}
       {...menu}
       hoverStyle={{ backgroundColor: c().selected }}
-      focusVisibleStyle={focusRing(c())}
+      focusVisibleStyle={focusRing(c(), "inset")}
       style={{
         minHeight: phone() ? groupRowHeight.phone : groupRowHeight.regular,
         flexShrink: 0,
-        marginHorizontal: phone() ? 0 : space[8],
-        marginBottom: phone() ? 0 : space[2],
-        paddingLeft: phone() ? space[16] : space[8],
-        paddingRight: phone() ? space[12] : space[8],
+        paddingLeft: phone()
+          ? space[16]
+          : props.selected
+            ? space[12] - border.thick
+            : space[12],
+        paddingRight: space[12],
         paddingTop: phone() ? 0 : space[8],
         paddingBottom: phone() ? 0 : space[8],
-        gap: phone() ? space[12] : space[2],
-        borderRadius: phone() ? 0 : radius.sm,
-        borderBottomWidth: phone() ? 1 : 0,
+        gap: phone() ? space[12] : space[4],
+        borderLeftWidth: !phone() && props.selected ? border.thick : 0,
+        borderLeftColor: !phone() && props.selected ? c().blue : "transparent",
+        borderBottomWidth: 1,
         borderColor: c().border,
         cursor: "pointer",
         backgroundColor: props.selected ? c().selected : "transparent",
@@ -106,7 +110,7 @@ export function GroupRow(props: {
         <RowChevron />
       </If>
       <If when={!phone()}>
-        <View style={{ ...row, gap: space[4] }}>
+        <View style={{ ...row, gap: space[8] }}>
           <View style={row}>
             <Each of={people()}>
               {(person) => <AgentFace id={person().agentId} size={avatar.sm} />}
@@ -115,18 +119,23 @@ export function GroupRow(props: {
           <Label
             variant="small"
             weight={props.selected ? weight.strong : weight.regular}
+            tone={props.selected ? "ink" : "mutedInk"}
             lines={1}
             style={{ flex: 1 }}
           >
             {props.group.name}
           </Label>
-          <Label variant="caption" tone="muted">
+          <Label variant="caption" tone="muted" mono>
             {time()}
           </Label>
         </View>
-        <Label variant="caption" tone="muted" lines={1}>
-          {project()?.display ?? ""}
-        </Label>
+        <If when={project()?.display}>
+          {(display) => (
+            <View style={{ alignItems: "flex-start" }}>
+              <MonoChip text={display()} accent={props.selected} />
+            </View>
+          )}
+        </If>
       </If>
     </View>
   );

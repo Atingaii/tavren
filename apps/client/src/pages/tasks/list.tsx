@@ -3,7 +3,7 @@ import type { Layout } from "../../components";
 import { signal, View } from "nsh";
 import { colors, grow, Icon, Label, row, SmoothScroll } from "../../components";
 import { dotSize } from "../../components/status-dot";
-import { control, icon, space, weight } from "../../components/tokens";
+import { border, control, icon, space, weight } from "../../components/tokens";
 import { uiText } from "../../i18n";
 import { relativeTime, useHost } from "../../services/host";
 import { ownerLine } from "./creator";
@@ -395,8 +395,15 @@ export function TabletTaskList(props: {
             style={{
               ...row,
               height: tabletRowHeight,
-              paddingHorizontal: space[16],
+              paddingLeft:
+                task().id === props.selected
+                  ? space[16] - border.thick
+                  : space[16],
+              paddingRight: space[16],
               gap: space[8],
+              borderLeftWidth: task().id === props.selected ? border.thick : 0,
+              borderLeftColor:
+                task().id === props.selected ? c().blue : "transparent",
               borderBottomWidth: 1,
               borderColor: c().border,
               backgroundColor:

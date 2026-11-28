@@ -48,8 +48,8 @@ export const tracked = (step: keyof typeof tracking, size: number) =>
 /** Border widths. */
 export const border = { hair: 1, thick: 2 } as const;
 
-/** Corner radii: restrained rounded geometry across controls, cards, dialogs, and pills. */
-export const radius = { none: 0, sm: 6, md: 8, lg: 12, full: 999 } as const;
+/** Corner radii: crisp terminal-workbench geometry (mostly rectangular controls, subtle dialog corners). */
+export const radius = { none: 0, sm: 2, md: 4, lg: 6, full: 999 } as const;
 
 /** A view drawn faded: `disabled` (what cannot be used now), `muted` (what is there but not the
  * point). */
@@ -75,10 +75,11 @@ export const focus = {
 
 /** The layout's fixed sizes. */
 export const sizes = {
-  sidebar: 264,
+  sidebar: 236,
   tabletList: 320,
   rail: 64,
   panel: 400,
+  workspaceBar: 36,
   header: 40,
   sectionHeader: 36,
   phoneNav: 64,

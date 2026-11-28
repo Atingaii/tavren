@@ -3,7 +3,7 @@ import type { IconName } from "../components/icons";
 import type { light } from "../components/theme";
 import { View } from "nsh";
 import { colors, row } from "../components/theme";
-import { icon, radius, space, weight } from "../components/tokens";
+import { border, icon, radius, space, weight } from "../components/tokens";
 import { Icon, Label } from "./text";
 
 type CalloutTone = "info" | "success" | "warning" | "danger" | "neutral";
@@ -62,9 +62,11 @@ export function Callout(props: {
         paddingHorizontal: props.inline ? space[16] : space[12],
         paddingVertical: props.inline ? space[16] : space[8],
         backgroundColor: props.inline ? undefined : c()[palette().fill],
-        borderRadius: props.inline ? 0 : radius.md,
+        borderRadius: props.inline ? 0 : radius.sm,
         borderWidth: props.inline ? 0 : 1,
+        borderLeftWidth: props.inline ? 0 : border.thick,
         borderColor: c()[palette().border],
+        borderLeftColor: props.inline ? undefined : c()[palette().icon],
         ...props.style,
       }}
     >

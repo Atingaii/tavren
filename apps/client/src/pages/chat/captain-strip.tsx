@@ -144,8 +144,10 @@ function StripChip(props: {
         ...row,
         gap: space[4],
         paddingHorizontal: space[8],
-        paddingVertical: space[4],
-        borderRadius: radius.full,
+        paddingVertical: space[2],
+        borderRadius: radius.sm,
+        borderWidth: 1,
+        borderColor: c().border,
         backgroundColor: props.fill,
         cursor: "pointer",
       }}

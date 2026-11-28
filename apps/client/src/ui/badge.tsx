@@ -22,7 +22,7 @@ export function StatusDot(props: {
       style={{
         width: props.size ?? dotSize,
         height: props.size ?? dotSize,
-        borderRadius: radius.full,
+        borderRadius: radius.sm,
         backgroundColor: props.color,
         opacity: props.opacity ?? 1,
         flexShrink: 0,
@@ -69,15 +69,15 @@ export function Badge(props: {
     <View
       style={{
         ...row,
-        paddingVertical: space[2],
-        paddingLeft: hasLeading() ? space[4] : space[8],
-        paddingRight: space[8],
+        paddingVertical: 1,
+        paddingLeft: hasLeading() ? space[4] : space[4],
+        paddingRight: space[4],
         gap: space[4],
-        borderRadius: radius.full,
+        borderRadius: radius.sm,
         flexShrink: 0,
         backgroundColor: outline() ? c().canvas : c()[palette().fill],
-        borderWidth: outline() ? 1 : 0,
-        borderColor: c()[palette().border],
+        borderWidth: 1,
+        borderColor: outline() ? c()[palette().border] : c()[palette().fill],
         ...props.style,
       }}
     >
@@ -92,6 +92,68 @@ export function Badge(props: {
         style={{ flexShrink: 1, minWidth: 0 }}
       >
         {props.label}
+      </Label>
+    </View>
+  );
+}
+
+/** Compact graphite keyboard-shortcut keycap (e.g. `⌘K`, `Esc`, `⏎`). */
+export function Kbd(props: { keys: string; style?: ViewStyle }) {
+  const c = colors();
+  return (
+    <View
+      accessibilityElementsHidden
+      style={{
+        ...row,
+        justifyContent: "center",
+        paddingHorizontal: space[4],
+        paddingVertical: 1,
+        borderRadius: radius.sm,
+        borderWidth: 1,
+        borderColor: c().strong,
+        backgroundColor: c().canvas,
+        flexShrink: 0,
+        ...props.style,
+      }}
+    >
+      <Label variant="caption" tone="mutedInk" mono lines={1}>
+        {props.keys}
+      </Label>
+    </View>
+  );
+}
+
+/** Compact inline monospace chip for paths, repos, thread IDs, models, and status codes. */
+export function MonoChip(props: {
+  text: string;
+  tone?: keyof typeof light;
+  accent?: boolean;
+  style?: ViewStyle;
+}) {
+  const c = colors();
+  return (
+    <View
+      style={{
+        ...row,
+        paddingHorizontal: space[4],
+        paddingVertical: 1,
+        borderRadius: radius.sm,
+        borderWidth: 1,
+        borderColor: props.accent ? c().blue : c().border,
+        backgroundColor: props.accent ? c().blueFill : c().surface,
+        flexShrink: 0,
+        maxWidth: "100%",
+        ...props.style,
+      }}
+    >
+      <Label
+        variant="caption"
+        tone={props.tone ?? (props.accent ? "blue" : "mutedInk")}
+        mono
+        lines={1}
+        style={{ flexShrink: 1, minWidth: 0 }}
+      >
+        {props.text}
       </Label>
     </View>
   );

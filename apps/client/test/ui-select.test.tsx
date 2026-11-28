@@ -139,7 +139,9 @@ test("ModelSelect keeps desktop popup behavior on linux", async () => {
   const option = app.layout("label:GPT-5");
   expect(option).not.toBeNull();
   expect(option!.width).toBeGreaterThanOrEqual(336);
-  expect(option!.height).toBe(28);
+  expect(option!.height).toBe(44);
+  expect(app.shows("text:/32.?000 token context/")).toBe(true);
+  expect(app.shows("text:Image input")).toBe(false);
 
   await app.press("label:GPT-5");
   await app.waitFor("text:desktop-model:llm:gpt-5");

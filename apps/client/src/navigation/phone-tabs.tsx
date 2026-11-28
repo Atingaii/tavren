@@ -27,14 +27,10 @@ export function PhoneTabItem(props: {
   tab: PhoneTab;
   selected: boolean;
   count: number;
-  onPress: () => void;
+  onPress?: () => void;
 }) {
   const c = colors();
   const text = useText();
-  const picker = pickerTarget(
-    "PhoneTabItem",
-    "apps/client/src/navigation/phone-tabs.tsx",
-  );
   const page = () => props.tab[0];
   const glyph = () => {
     const name = page();
@@ -51,26 +47,8 @@ export function PhoneTabItem(props: {
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">${markup}</svg>`,
     )}`;
   };
-  return (
-    <View
-      {...picker}
-      role="button"
-      accessibilityLabel={text(props.tab[1])}
-      accessibilityState={{ selected: props.selected }}
-      onPress={() => props.onPress()}
-      focusVisibleStyle={focusRing(c(), "inset")}
-      style={{
-        flex: 1,
-        height: sizes.phoneNav - border.hair,
-        alignItems: "center",
-        justifyContent: "center",
-        gap: space[4],
-        position: "relative",
-        borderTopWidth: props.selected ? border.thick : 0,
-        borderTopColor: props.selected ? c().blue : "transparent",
-        cursor: "pointer",
-      }}
-    >
+  const body = () => (
+    <>
       <If when={page() === "captain"}>
         <CaptainFace size={avatar.md} />
         <Label
@@ -115,6 +93,52 @@ export function PhoneTabItem(props: {
           </Label>
         </View>
       </If>
+    </>
+  );
+  if (!props.onPress) {
+    return (
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={{
+          flex: 1,
+          height: sizes.phoneNav - border.hair,
+          alignItems: "center",
+          justifyContent: "center",
+          gap: space[4],
+          position: "relative",
+          pointerEvents: "none",
+        }}
+      >
+        {body()}
+      </View>
+    );
+  }
+  const picker = pickerTarget(
+    "PhoneTabItem",
+    "apps/client/src/navigation/phone-tabs.tsx",
+  );
+  return (
+    <View
+      {...picker}
+      role="button"
+      accessibilityLabel={text(props.tab[1])}
+      accessibilityState={{ selected: props.selected }}
+      onPress={() => props.onPress?.()}
+      focusVisibleStyle={focusRing(c(), "inset")}
+      style={{
+        flex: 1,
+        height: sizes.phoneNav - border.hair,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: space[4],
+        position: "relative",
+        borderTopWidth: props.selected ? border.thick : 0,
+        borderTopColor: props.selected ? c().blue : "transparent",
+        cursor: "pointer",
+      }}
+    >
+      {body()}
     </View>
   );
 }

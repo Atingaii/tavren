@@ -19,7 +19,7 @@ import {
   SmoothScroll,
 } from "../../components";
 import { CloseButton } from "../../components/navigation-buttons";
-import { icon, radius, space } from "../../components/tokens";
+import { border, icon, space, weight } from "../../components/tokens";
 import { uiText } from "../../i18n";
 import { useHost } from "../../services/host";
 import { taskNeedsAttention } from "../tasks/status";
@@ -120,10 +120,8 @@ export function ConversationPanel(props: {
           <View
             style={{
               ...row,
-              justifyContent: docked() ? "space-between" : "center",
-              gap: space[2],
-              paddingLeft: docked() ? space[12] : 0,
-              paddingRight: docked() ? space[8] : 0,
+              alignItems: "stretch",
+              justifyContent: "space-between",
               height: space[40],
               flexShrink: 0,
               borderBottomWidth: 1,
@@ -131,12 +129,12 @@ export function ConversationPanel(props: {
             }}
           >
             <View
+              role="tablist"
               style={{
                 ...row,
-                gap: space[2],
-                padding: space[2],
-                borderRadius: radius.md,
-                backgroundColor: c().selected,
+                alignItems: "stretch",
+                flex: 1,
+                minWidth: 0,
               }}
             >
               <Each of={panelTabs}>
@@ -152,14 +150,22 @@ export function ConversationPanel(props: {
                         panel.set(tab()[0]);
                         if (props.taskId) props.onCloseTask();
                       }}
-                      hoverStyle={{ backgroundColor: c().canvas }}
-                      focusVisibleStyle={focusRing(c())}
+                      hoverStyle={
+                        selected()
+                          ? undefined
+                          : { backgroundColor: c().selected }
+                      }
+                      focusVisibleStyle={focusRing(c(), "inset")}
                       style={{
                         ...row,
                         gap: space[4],
-                        height: space[24],
                         paddingHorizontal: space[12],
-                        borderRadius: radius.sm,
+                        borderRightWidth: 1,
+                        borderRightColor: c().border,
+                        borderBottomWidth: border.thick,
+                        borderBottomColor: selected()
+                          ? c().blue
+                          : "transparent",
                         cursor: "pointer",
                         backgroundColor: selected()
                           ? c().canvas
@@ -169,13 +175,15 @@ export function ConversationPanel(props: {
                       <Icon
                         name={tab()[1]}
                         size={icon.sm}
-                        tone={selected() ? "ink" : "muted"}
+                        tone={selected() ? "blue" : "muted"}
                       />
                       <If when={selected()}>
-                        <Label variant="small">{tabLabel(tab())}</Label>
+                        <Label variant="small" weight={weight.strong}>
+                          {tabLabel(tab())}
+                        </Label>
                       </If>
                       <If when={tab()[0] === "Pending" && needsAttention()}>
-                        <Label variant="small" tone="warningInk">
+                        <Label variant="caption" tone="warningInk" mono>
                           {needsAttention()}
                         </Label>
                       </If>
@@ -186,7 +194,7 @@ export function ConversationPanel(props: {
                           artifactCount()
                         }
                       >
-                        <Label variant="small" tone="muted">
+                        <Label variant="caption" tone="muted" mono>
                           {artifactCount()}
                         </Label>
                       </If>
@@ -196,11 +204,13 @@ export function ConversationPanel(props: {
               </Each>
             </View>
             <If when={docked()}>
-              <CloseButton
-                iconSize={icon.sm}
-                style={{ backgroundColor: "transparent" }}
-                onPress={props.onCloseDrawer}
-              />
+              <View style={{ ...row, paddingHorizontal: space[8] }}>
+                <CloseButton
+                  iconSize={icon.sm}
+                  style={{ backgroundColor: "transparent" }}
+                  onPress={props.onCloseDrawer}
+                />
+              </View>
             </If>
           </View>
           <If when={props.taskId}>

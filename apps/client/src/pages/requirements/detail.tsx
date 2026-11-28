@@ -7,7 +7,7 @@ import type {
 } from "@eta/client-contracts";
 import type { JSX } from "nsh";
 import type { Layout } from "../../components";
-import { cleanup, effect, signal, View } from "nsh";
+import { cleanup, effect, signal, untracked, View } from "nsh";
 import {
   ActionItem,
   ActionMenu,
@@ -128,7 +128,7 @@ export function RequirementDetailPane(props: {
       return;
     }
     let alive = true;
-    const initialLoad = detail()?.id !== id;
+    const initialLoad = untracked(detail)?.id !== id;
     if (initialLoad) {
       detail.set(undefined);
       loading.set(true);

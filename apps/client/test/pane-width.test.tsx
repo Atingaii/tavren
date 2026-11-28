@@ -8,7 +8,7 @@ import {
 import { sizes } from "../src/components/tokens";
 
 test("a width is rounded and held to the pane's range", () => {
-  expect(clampPaneWidth("sidebar", 100)).toBe(260);
+  expect(clampPaneWidth("sidebar", 100)).toBe(200);
   expect(clampPaneWidth("sidebar", 9999)).toBe(420);
   expect(clampPaneWidth("sidebar", 300.6)).toBe(301);
   expect(clampPaneWidth("panel", 100)).toBe(320);
@@ -35,7 +35,7 @@ test("a stored width is read back, held to the range, or ignored", () => {
 
 test("dragging the sidebar's right edge right widens it, the panel's left edge left widens it", () => {
   expect(draggedPaneWidth("sidebar", 288, 40)).toBe(328);
-  expect(draggedPaneWidth("sidebar", 288, -500)).toBe(260);
+  expect(draggedPaneWidth("sidebar", 288, -500)).toBe(200);
   expect(draggedPaneWidth("sidebar", 288, 500)).toBe(420);
   expect(draggedPaneWidth("panel", 400, -50)).toBe(450);
   expect(draggedPaneWidth("panel", 400, 500)).toBe(320);

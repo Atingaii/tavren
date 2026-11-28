@@ -10,20 +10,6 @@ interface DismissEntry {
 }
 
 const stack = signal<DismissEntry[]>([]);
-let bound = false;
-
-function ensureBound() {
-  if (bound) return;
-  bound = true;
-  keymap.bind(
-    "escape",
-    () => {
-      const top = stack().at(-1);
-      if (top && top.enabled()) top.dismiss();
-    },
-    { when: "always" },
-  );
-}
 
 /**
  * Registers a dismissable layer on the Escape stack for the lifetime of the current reactive
@@ -34,7 +20,6 @@ export function createDismissable(options: {
   onDismiss: () => void;
   enabled?: () => boolean;
 }) {
-  ensureBound();
   const enabled = () => (options.enabled ? options.enabled() : true);
   const entry: DismissEntry = {
     dismiss: () => {
@@ -43,6 +28,9 @@ export function createDismissable(options: {
     enabled,
   };
   stack.update((all) => [...all, entry]);
+  // The binding lives with the layer. With no layer, native dialogs can
+  // handle Escape themselves, and the next layer gets a fresh binding.
+  keymap.bind("escape", () => dismissTop(), { when: "always" });
   cleanup(() => {
     stack.update((all) => all.filter((item) => item !== entry));
   });

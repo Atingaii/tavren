@@ -13,84 +13,78 @@ import "../../assets/AKRDWGSCNFM-Light.woff2";
 import "../../assets/AKRDWGSCNFM-Bold.woff2";
 
 export const light = {
-  /** Crisp mineral paper: high-contrast, glare-free ground for sustained workbench sessions. */
-  canvas: "#fafaf8",
-  /** Drafted mineral slate rail and inspector surface: crisp tonal hierarchy without heavy boxes. */
-  surface: "#f2f3f0",
-  selected: "#e4e9e6",
-  /** The line of a focused or chosen thing: the box being typed in, the selected chip. Never a
-   * resting line (that is `border`). */
-  ink: "#111618",
-  muted: "#5b656c",
-  mutedInk: "#343d44",
-  faint: "#869097",
-  /** The resting line of a container: a box, a row, a chip. One line round the surfaces of a group,
-   * so they read as one column and not as unrelated boxes. */
-  border: "#dde2df",
-  /** The line of a hovered container, or of a small control (a checkbox square, an icon button).
-   * Never a resting container's line: one step darker at rest makes that box the odd one out of
-   * its group. */
-  strong: "#bec6c1",
-  button: "#12181b",
-  buttonInk: "#fafaf8",
-  /** Tavren Signal Teal: active forwarding route, live work, and primary focus signal. */
-  blue: "#0d7a6e",
-  blueFill: "#e1f3f0",
-  green: "#18794e",
-  greenFill: "#e2f4ea",
-  /** The design's state-warning: a warning's border, mark or line of text. */
-  warning: "#b45309",
-  /** The design's state-warning-ink: text on or beside a warning. */
-  warningInk: "#92400e",
-  /** The ground of a warning (a status chip, a draft that lost its connection). */
-  warningFill: "#fef3dc",
-  /** The border of a warning bar (state-warning at 40%). */
-  warningLine: "#b4530966",
-  red: "#c42b37",
-  redFill: "#fde8ea",
-  /** The design's --color-ring: high-visibility keyboard focus ring. */
-  ring: "#0d7a6e",
-  /** A row's ground between `canvas` and `selected`: hovered or pressed in a list. */
-  selectedSoft: "#e4e9e680",
-  /** The design's --color-overlay: the foreground at 3%, a faint wash over a part. */
-  overlay: "#11161808",
-  /** The scrim of a desktop dialog (14%). */
-  scrim: "#11161824",
-  /** The foreground at 22%: the scrim of phone sheets, tablet drawers and
-   * tablet dialogs. Desktop dialogs use `scrim`. */
-  sheetScrim: "#11161838",
-  /** The design's --color-highlight: what a search matched, marked. */
-  highlight: "#f6e29c",
+  /** Cool neutral off-white primary pane canvas (zero warm wash). */
+  canvas: "#f7f9fc",
+  /** Close-elevation cool mineral slate chrome for workspace strip, navigator, and inspector. */
+  surface: "#edf1f7",
+  selected: "#dfe6f2",
+  /** High-contrast deep slate ink. */
+  ink: "#0f1520",
+  muted: "#5c687c",
+  mutedInk: "#364152",
+  faint: "#8794a8",
+  /** Quiet hairline divider between edge-to-edge panes and high-density rows. */
+  border: "#d4dce8",
+  /** Control and keycap edge border. */
+  strong: "#b3c0d4",
+  button: "#141a24",
+  buttonInk: "#f7f9fc",
+  /** Restrained Tavren Cobalt: reserved strictly for focus, active tab/selection edges, and live work. */
+  blue: "#1a62d6",
+  blueFill: "#e4eefc",
+  green: "#16794b",
+  greenFill: "#e2f4eb",
+  /** Semantic warning state. */
+  warning: "#b26a0c",
+  warningInk: "#8a4e05",
+  warningFill: "#fbf0da",
+  warningLine: "#b26a0c66",
+  red: "#c92c38",
+  redFill: "#fce8ea",
+  /** Keyboard focus ring in Tavren Cobalt. */
+  ring: "#1a62d6",
+  /** Subtle hover/press wash between canvas and selected. */
+  selectedSoft: "#dfe6f288",
+  /** Faint foreground overlay wash. */
+  overlay: "#0f152008",
+  /** Desktop dialog scrim. */
+  scrim: "#0f152026",
+  /** Phone sheet and tablet drawer scrim. */
+  sheetScrim: "#0f15203d",
+  /** Search match highlight. */
+  highlight: "#f3df98",
 };
 
 const dark: typeof light = {
-  canvas: "#0d1113",
-  surface: "#13191c",
-  selected: "#1d272c",
-  ink: "#eef2f3",
-  muted: "#8a969e",
-  mutedInk: "#bcc6cd",
-  faint: "#606d75",
-  border: "#222c31",
-  strong: "#36434a",
-  button: "#eef2f3",
-  buttonInk: "#0d1113",
-  blue: "#2dd4bf",
-  blueFill: "#112c2a",
-  green: "#4ade80",
-  greenFill: "#122b1e",
-  warning: "#f5b041",
-  warningInk: "#f8c471",
-  warningFill: "#2d220f",
-  warningLine: "#f5b04166",
-  red: "#f87171",
-  redFill: "#35171b",
-  ring: "#2dd4bf",
-  selectedSoft: "#1d272c80",
-  overlay: "#eef2f30a",
-  scrim: "#00000059",
-  sheetScrim: "#0b0d10ad",
-  highlight: "#594a17",
+  /** Smoked-obsidian primary pane canvas. */
+  canvas: "#0b0d11",
+  /** Close-elevation smoked charcoal chrome for workspace strip, navigator, and inspector. */
+  surface: "#101319",
+  selected: "#181e29",
+  ink: "#e6ecf5",
+  muted: "#79869b",
+  mutedInk: "#b0bccd",
+  faint: "#515d70",
+  border: "#1f2633",
+  strong: "#2f394c",
+  button: "#e6ecf5",
+  buttonInk: "#0b0d11",
+  blue: "#4c9aff",
+  blueFill: "#12233d",
+  green: "#3cb878",
+  greenFill: "#10271c",
+  warning: "#d89b2d",
+  warningInk: "#eab85e",
+  warningFill: "#261e0e",
+  warningLine: "#d89b2d66",
+  red: "#e6545a",
+  redFill: "#2c1316",
+  ring: "#4c9aff",
+  selectedSoft: "#181e2990",
+  overlay: "#e6ecf50a",
+  scrim: "#00000066",
+  sheetScrim: "#07090db8",
+  highlight: "#4d3e14",
 };
 
 export const Palette = context<() => typeof light>(() => light);

@@ -242,8 +242,8 @@ export const pluginsMessages = {
   ],
   noPluginsYet: ["No plugins yet", "还没有插件"],
   noPluginsHint: [
-    "Put a plugin in ~/.eta/plugins/<name>/, or add one from a git repository.",
-    "把插件放到 ~/.eta/plugins/<name>/，或从 git 仓库添加。",
+    "Put a plugin in plugins/<name>/ under the Host data directory, or add one from a git repository.",
+    "把插件放到主机数据目录的 plugins/<name>/，或从 git 仓库添加。",
   ],
   noWarnings: ["No warnings", "没有警告"],
   pluginActions: ["Plugin actions", "插件操作"],
@@ -262,8 +262,8 @@ export const pluginsMessages = {
     "{{agents}} 启用了它，但配置不再合法，正在跳过，改好后恢复。",
   ],
   pluginsIntroShort: [
-    "Plugins give agents skills and MCP servers, from ~/.eta/plugins/ or from git. Configuration is global; each agent chooses which plugins to use.",
-    "插件给智能体带来 skill 和 MCP 服务器，来自 ~/.eta/plugins/ 或 git 仓库。配置全局一份，每个智能体选择启用哪些。",
+    "Plugins give agents skills and MCP servers, from plugins/<name>/ in the Host data directory or from git. Configuration is global; each agent chooses which plugins to use.",
+    "插件给智能体带来 skill 和 MCP 服务器，来自主机数据目录的 plugins/<name>/ 或 git 仓库。配置全局一份，每个智能体选择启用哪些。",
   ],
   pluginsIntroPhone: [
     "Plugins give agents skills and MCP servers. A plugin that needs configuring is skipped until it is fixed.",

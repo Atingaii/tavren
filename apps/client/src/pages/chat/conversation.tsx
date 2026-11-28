@@ -676,7 +676,7 @@ export function Conversation(props: {
                   right: -3,
                   width: dotSize,
                   height: dotSize,
-                  borderRadius: radius.full,
+                  borderRadius: radius.sm,
                   backgroundColor: c().warning,
                 }}
               />

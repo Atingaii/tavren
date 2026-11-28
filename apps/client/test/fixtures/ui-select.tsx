@@ -28,6 +28,7 @@ const models: LlmModel[] = [
     id: "gpt-5",
     connector: "openai",
     name: "GPT-5",
+    contextWindow: 32_000,
     status: "available",
     available: true,
   },

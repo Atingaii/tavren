@@ -5,31 +5,30 @@ import type {
   TaskDependencyView,
   TaskRefView,
 } from "@eta/client-contracts";
-import { View } from "nsh";
-import { Button, Caption, colors, Icon, Label, row } from "../../components";
+import { computed, signal, View } from "nsh";
+import { Button, colors, Icon, Label, row } from "../../components";
+import { CheckControl } from "../../components/check-control";
 import { canHover } from "../../components/menu";
+import { showToast } from "../../components/toast";
 import {
   border,
   control,
   icon,
   opacity,
+  radius,
   space,
   weight,
 } from "../../components/tokens";
 import { uiText } from "../../i18n";
 import { relativeTime, useHost } from "../../services/host";
+import { problemText } from "../../services/problem-text";
+import { MonoChip } from "../../ui";
 import { isWaiting, runningFor, stepOf, taskDay, taskHint } from "./facts";
-import { progressColor, statusName, TaskGlyph } from "./status";
+import { statusName, TaskGlyph } from "./status";
 
 /** A task the open one links to, as a list row: its glyph, `#N title`, what the link says, a chevron. */
 /** The neighbour strip's columns: the tasks before and after, and this task's own card. */
 const stripWidth = { side: 180, own: 208 } as const;
-
-/** A highlight's label column on the parent's progress card. */
-const highlightWidth = { tablet: 60, regular: 72 } as const;
-
-/** A subtask's segment in the parent's progress bar. */
-const progressHeight = (tablet?: boolean) => (tablet ? space[4] : space[8]);
 
 /** A subtask's row under its parent. */
 const subtaskHeight = 48;
@@ -596,281 +595,176 @@ export function Subtasks(props: {
 }) {
   const c = colors();
   const host = useHost();
-  const children = () =>
-    (props.item.children ?? []).filter((child) => child.status !== "cancelled");
-  const titles = (status: BoardTaskStatus) =>
-    children()
-      .filter((item) => item.status === status)
-      .map((item) => item.title)
-      .join(", ");
-  const highlights = () =>
-    [
-      ["Done", uiText("taskDone"), titles("done")],
-      ["Now", uiText("taskProgressNow"), titles("in_progress")],
-      [
-        "Next",
-        uiText("taskProgressNext"),
-        children().find((item) => item.status === "todo")?.title ?? "",
-      ],
-      ["To review", uiText("taskProgressToReview"), titles("in_review")],
-    ] as const;
-  const board = (id: string) => host.tasks().find((task) => task.id === id);
-  const hint = (child: TaskRefView) => {
-    const task = board(child.taskId);
-    if (!task) return statusName(child.status);
-    if (task.status === "done")
-      return uiText("step", { value1: stepOf(task, host.tasks()) ?? 1 });
-    if (task.status === "in_progress") return `■ ${runningFor(task)}`;
-    if (task.status === "in_review") return uiText("forYouToCheck2");
-    return taskHint(task, host.tasks()) ?? statusName(task.status);
-  };
-  /** A subtask's line under its title on the phone: "Step 1 · Done", "Step 2 · Waits for #8". */
-  const phoneHint = (child: TaskRefView) => {
-    const task = board(child.taskId);
+  const expanded = signal(true);
+  const pending = signal(new Set<string>());
+  const board = computed(
+    () => new Map(host.tasks().map((task) => [task.id, task])),
+  );
+  const children = computed(() =>
+    (props.item.children ?? [])
+      .map((child) => ({
+        ...child,
+        status: board().get(child.taskId)?.status ?? child.status,
+      }))
+      .filter((child) => child.status !== "cancelled"),
+  );
+  const totals = computed(() => {
+    const total = children().length;
+    const done = children().filter((child) => child.status === "done").length;
+    return {
+      done,
+      total,
+      percent: total ? Math.round((done / total) * 100) : 0,
+    };
+  });
+
+  function subtitle(child: TaskRefView) {
+    const task = board().get(child.taskId);
     if (!task) return statusName(child.status);
     if (task.status === "in_progress") return `■ ${runningFor(task)}`;
     if (task.status === "in_review") return uiText("forYouToCheck2");
     const step = stepOf(task, host.tasks()) ?? 1;
+    if (!props.phone && task.status === "done")
+      return uiText("step", { value1: step });
     const wait = task.waitingOn?.[0];
     const state =
-      task.status === "done"
-        ? uiText("taskDone")
-        : isWaiting(task) && wait
-          ? uiText("taskWaitsForNumber", { number: wait.number })
-          : statusName(task.status);
-    return uiText("taskStepState", { step, state });
-  };
+      isWaiting(task) && wait
+        ? uiText("taskWaitsForNumber", { number: wait.number })
+        : statusName(task.status);
+    return props.phone
+      ? uiText("taskStepState", { step, state })
+      : (taskHint(task, host.tasks()) ?? state);
+  }
+
+  async function markDone(id: string) {
+    if (pending().has(id)) return;
+    pending.update((ids) => new Set(ids).add(id));
+    try {
+      await host.call("tasks", "update", { taskId: id, status: "done" });
+    } catch (problem) {
+      showToast({
+        title: uiText("saveFailed"),
+        body: problemText(problem),
+        tone: "red",
+      });
+    } finally {
+      pending.update((ids) => {
+        const next = new Set(ids);
+        next.delete(id);
+        return next;
+      });
+    }
+  }
+
   return (
-    <If
-      when={props.phone}
-      else={
-        <>
-          <View
-            style={{
-              paddingVertical: space[12],
-              paddingHorizontal: props.tablet ? space[12] : space[16],
-              gap: props.tablet ? space[4] : space[8],
-              borderWidth: 1,
-              borderColor: c().border,
-            }}
-          >
-            <Label
-              variant="caption"
-              tone="muted"
-              tracking="caps"
-              style={{ textTransform: "uppercase" }}
-            >
-              {uiText("progress")}
-            </Label>
-            <View
-              style={{
-                ...row,
-                gap: space[2],
-                height: progressHeight(props.tablet),
-              }}
-            >
-              <Each of={children()} key={(child) => child.taskId}>
-                {(child) => (
-                  <View
-                    style={{
-                      height: progressHeight(props.tablet),
-                      flex: 1,
-                      backgroundColor: progressColor(child().status, c()),
-                    }}
-                  />
-                )}
-              </Each>
-            </View>
-            <If when={props.item.subtasks}>
-              {(count) => (
-                <Label variant="small" tone="mutedInk">
-                  {uiText("ofDoneTheParentDoesNo", {
-                    done: count().done,
-                    total: count().total,
-                  })}
-                </Label>
-              )}
-            </If>
-            <Each
-              of={highlights().filter(([, , value]) => !!value)}
-              key={(entry) => entry[0]}
-            >
-              {(entry) => (
-                <View
-                  style={{ ...row, gap: space[8], alignItems: "flex-start" }}
-                >
-                  <Label
-                    variant="small"
-                    tone="muted"
-                    style={{
-                      width: props.tablet
-                        ? highlightWidth.tablet
-                        : highlightWidth.regular,
-                    }}
-                  >
-                    {entry()[1]}
-                  </Label>
-                  <Label
-                    variant="small"
-                    tone={entry()[0] === "To review" ? "warning" : "ink"}
-                    style={{ flex: 1 }}
-                  >
-                    {entry()[2]}
-                  </Label>
-                </View>
-              )}
-            </Each>
-          </View>
-          <View>
-            <Label
-              weight={weight.strong}
-              style={{ paddingBottom: props.tablet ? space[4] : space[8] }}
-            >
-              {`${uiText("subtasks")} ${props.item.subtasks?.done ?? 0}/${props.item.subtasks?.total ?? 0}`}
-            </Label>
-            <Each of={children()} key={(child) => child.taskId}>
-              {(child, index) => (
-                <View
-                  role="button"
-                  accessibilityLabel={child().title}
-                  onPress={() => props.onTask(child().taskId)}
-                  hoverStyle={{ backgroundColor: c().selected }}
-                  style={{
-                    ...row,
-                    height: props.tablet ? control.md : space[32],
-                    gap: space[8],
-                    borderTopWidth: 1,
-                    borderBottomWidth:
-                      index() === children().length - 1 ? 1 : 0,
-                    borderColor: c().border,
-                    cursor: "pointer",
-                  }}
-                >
-                  <TaskGlyph status={child().status} size={icon.sm} />
-                  <Label
-                    variant="caption"
-                    tone="muted"
-                    style={{ width: space[24] }}
-                  >
-                    {`#${child().number}`}
-                  </Label>
-                  <Label variant="small" lines={1} style={{ flex: 1 }}>
-                    {child().title}
-                  </Label>
-                  <Label
-                    variant="caption"
-                    lines={1}
-                    tone={
-                      child().status === "in_review"
-                        ? "warning"
-                        : child().status === "in_progress"
-                          ? "blue"
-                          : props.tablet ||
-                              (board(child().taskId) &&
-                                isWaiting(board(child().taskId)!))
-                            ? "mutedInk"
-                            : "muted"
-                    }
-                  >
-                    {hint(child())}
-                  </Label>
-                </View>
-              )}
-            </Each>
-          </View>
-        </>
-      }
+    <View
+      testID="task-progress-card"
+      style={{
+        padding: space[12],
+        gap: space[8],
+        borderWidth: border.hair,
+        borderColor: c().border,
+        borderRadius: radius.lg,
+        backgroundColor: c().surface,
+      }}
     >
-      <View style={{ gap: space[8] }}>
-        <Label
-          tracking="caps"
-          variant="caption"
-          weight={weight.strong}
-          tone="mutedInk"
-          style={{ textTransform: "uppercase" }}
-        >
-          {uiText("progress")}
-        </Label>
-        <View style={{ ...row, gap: space[2], height: space[4] }}>
-          <Each of={children()} key={(child) => child.taskId}>
-            {(child) => (
-              <View
-                style={{
-                  height: space[4],
-                  flex: 1,
-                  backgroundColor: progressColor(child().status, c()),
-                }}
-              />
-            )}
-          </Each>
-        </View>
-        <If when={props.item.subtasks}>
-          {(count) => (
-            <Label variant="small" tone="mutedInk">
-              {uiText("ofDoneTheParentDoesNo", {
-                done: count().done,
-                total: count().total,
-              })}
-            </Label>
-          )}
-        </If>
-        <View style={{ gap: space[4] }}>
-          <Each
-            of={highlights().filter(
-              ([key, , value]) => key !== "Done" && !!value,
-            )}
-            key={(entry) => entry[0]}
-          >
-            {(entry) => (
-              <View
-                style={{ ...row, gap: space[12], alignItems: "flex-start" }}
-              >
-                <Label
-                  variant="small"
-                  tone="muted"
-                  style={{ width: space[64] }}
-                >
-                  {entry()[1]}
-                </Label>
-                <Label
-                  variant="small"
-                  tone={entry()[0] === "To review" ? "warning" : "ink"}
-                  style={{ flex: 1 }}
-                >
-                  {entry()[2]}
-                </Label>
-              </View>
-            )}
-          </Each>
-        </View>
-      </View>
-      <View>
-        <Caption
-          text={uiText("taskSubtasksCount", {
-            done: props.item.subtasks?.done ?? 0,
-            total: props.item.subtasks?.total ?? 0,
-          })}
-          style={{ paddingBottom: space[8] }}
+      <View style={{ ...row, gap: space[8] }}>
+        <Button
+          label={
+            expanded()
+              ? uiText("taskCollapseSubtasks")
+              : uiText("taskExpandSubtasks")
+          }
+          icon={expanded() ? "down" : "right"}
+          iconOnly
+          tone="ghost"
+          size={control.sm}
+          expanded={expanded()}
+          onPress={() => expanded.set(!expanded())}
         />
-        <Each of={children()} key={(child) => child.taskId}>
-          {(child, index) => (
-            <TaskLink
-              item={child()}
-              height={subtaskHeight}
-              suffix={phoneHint(child())}
-              tone={
-                child().status === "in_review"
-                  ? "warning"
-                  : child().status === "in_progress"
-                    ? "blue"
-                    : undefined
-              }
-              last={index() === children().length - 1}
-              onTask={props.onTask}
-            />
-          )}
-        </Each>
+        <Label variant="small" weight={weight.strong} style={{ flex: 1 }}>
+          {uiText("subtasks")}
+        </Label>
+        <MonoChip text={uiText("taskProgressSummary", totals())} accent />
       </View>
-    </If>
+      <View
+        role="progressbar"
+        accessibilityLabel={uiText("taskProgressSummary", totals())}
+        accessibilityValue={{
+          min: 0,
+          max: Math.max(1, totals().total),
+          now: totals().done,
+        }}
+        style={{
+          height: space[4],
+          overflow: "hidden",
+          borderRadius: radius.full,
+          backgroundColor: c().border,
+        }}
+      >
+        <View
+          style={{
+            height: "100%",
+            width: `${totals().percent}%`,
+            backgroundColor: totals().percent === 100 ? c().green : c().blue,
+          }}
+        />
+      </View>
+      <If when={expanded()}>
+        <View
+          style={{
+            borderLeftWidth: border.hair,
+            borderColor: c().border,
+            paddingLeft: space[8],
+            marginLeft: space[8],
+          }}
+        >
+          <Each of={children()} key={(child) => child.taskId}>
+            {(child, index) => {
+              const reviewable = () => {
+                const current = board().get(child().taskId);
+                return (
+                  current?.status === "in_review" &&
+                  !current.archivedAt &&
+                  !current.subtasks?.total &&
+                  host.can("tasks.update")
+                );
+              };
+              return (
+                <View style={{ ...row, gap: space[4] }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <TaskLink
+                      item={child()}
+                      height={subtaskHeight}
+                      suffix={subtitle(child())}
+                      tone={
+                        child().status === "in_review"
+                          ? "warning"
+                          : child().status === "in_progress"
+                            ? "blue"
+                            : undefined
+                      }
+                      last={index() === children().length - 1}
+                      onTask={props.onTask}
+                    />
+                  </View>
+                  <If when={reviewable()}>
+                    <CheckControl
+                      label={uiText("taskMarkDone", { number: child().number })}
+                      checked={false}
+                      disabled={pending().has(child().taskId)}
+                      size={icon.md}
+                      onChange={(checked) => {
+                        if (checked) void markDone(child().taskId);
+                      }}
+                    />
+                  </If>
+                </View>
+              );
+            }}
+          </Each>
+        </View>
+      </If>
+    </View>
   );
 }

@@ -129,7 +129,7 @@ function ComposerShell(props: { phone: boolean }) {
       <View
         style={{
           height: height(),
-          borderRadius: radius.lg,
+          borderRadius: radius.md,
           borderWidth: 1,
           borderColor: c().border,
         }}
@@ -512,8 +512,9 @@ function ComposerBody(
         style={{
           position: "relative",
           borderWidth: 1,
-          borderRadius: radius.lg,
+          borderRadius: radius.md,
           borderColor: editor.focused() ? c().blue : c().border,
+          backgroundColor: c().canvas,
           opacity: offline() ? opacity.disabled : 1,
           pointerEvents: offline() ? "none" : undefined,
         }}

@@ -62,11 +62,15 @@ test("desktop keeps its own sidebar toggle and has no list button of its own", a
   const app = await start(1440, 900);
   expect(app.count(fold)).toBe(1);
   expect(app.shows(unfold)).toBe(false);
+  expect(app.shows("id:desktop-sidebar")).toBe(true);
   await app.press(fold);
   expect(app.count(unfold)).toBe(1);
   expect(app.shows(fold)).toBe(false);
-  // The expand button replaces the wordmark in the sidebar's top row.
-  expect(app.layout(unfold)!.y).toBeLessThan(app.layout("label:Captain")!.y);
+  expect(app.shows("id:desktop-sidebar")).toBe(false);
+  // The expand button stays anchored at the leading edge of the top workspace strip beside Captain.
+  expect(app.layout(unfold)!.x).toBeLessThan(app.layout("label:Captain")!.x);
+  await app.press(unfold);
+  expect(app.shows("id:desktop-sidebar")).toBe(true);
 });
 
 test("phone has neither button", async () => {

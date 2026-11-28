@@ -169,7 +169,7 @@ export function Modal(props: {
     borderWidth: props.phonePage || sideDrawer() ? 0 : 1,
     borderLeftWidth: props.phonePage ? 0 : 1,
     borderColor: color().strong,
-    borderRadius: centred() || sheetChrome() ? radius.lg : 0,
+    borderRadius: centred() ? radius.md : sheetChrome() ? radius.lg : 0,
     overflow: "hidden",
     boxShadow: centred() ? [shadow.popover] : undefined,
     ...(props.compact ? { padding: space[16] } : {}),

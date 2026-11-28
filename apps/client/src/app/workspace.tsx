@@ -14,6 +14,7 @@ import type { SettingsSection } from "../pages/settings/overview";
 import {
   cleanup,
   effect,
+  keymap,
   platform,
   signal,
   untracked,
@@ -27,10 +28,12 @@ import { useModels } from "../components/model-select";
 import { fadeIn, motion, passing, pushed } from "../components/motion";
 import { uiText } from "../i18n";
 import { ChatList } from "../navigation/chat-list";
+import { CommandSwitcher } from "../navigation/command-switcher";
 import { link, workspaceLocation } from "../navigation/location";
 import { PhoneNavigation } from "../navigation/phone-tabs";
 import { DesktopSidebar } from "../navigation/sidebar";
 import { TabletRail } from "../navigation/tablet-rail";
+import { DesktopWorkspaceBar } from "../navigation/workspace-bar";
 import { Conversation } from "../pages/chat/conversation";
 import { ConversationEmpty } from "../pages/chat/conversation-empty";
 import { Pending } from "../pages/chat/pending";
@@ -51,8 +54,9 @@ import { openAgentChat } from "../pages/templates/agent-chat";
 import { TemplateGallery } from "../pages/templates/gallery";
 import { requestedTemplate } from "../pages/templates/link";
 import { follow, useHost } from "../services/host";
-import { dismissTop, topDismissable } from "../ui/behaviors";
+import { dismissStackSize, dismissTop, topDismissable } from "../ui/behaviors";
 import { backAction } from "./back";
+import { desktopPanelOpen, setDesktopPanelOpen } from "./desktop-panel";
 
 /** The conversation list on a tablet narrower than 960. */
 const narrowListWidth = 280;
@@ -87,12 +91,24 @@ export function Workspace(props: {
   const mobileOpen = signal(Boolean(start.conversation));
   const requirement = signal(start.requirement);
   const requirementRevision = signal<number | undefined>(start.revision);
+  const requirementProject = signal("");
   const knowledgeSlug = signal(start.knowledgeSlug);
   const knowledgeProject = signal(start.knowledgeProject ?? "");
   const returnOrigin = signal<
     { from: ReturnOrigin; fromId?: string } | undefined
   >(start.from ? { from: start.from, fromId: start.fromId } : undefined);
   const collapsed = signal(false);
+  const switcherOpen = signal(false);
+  let focusDesktopToggle = false;
+  function toggleDesktopSidebar() {
+    focusDesktopToggle = true;
+    collapsed.set(!collapsed());
+  }
+  function attachDesktopToggle(node: ViewRef | null) {
+    if (!node || !focusDesktopToggle) return;
+    focusDesktopToggle = false;
+    node.focus();
+  }
   /** A tablet's group list folded away, so the conversation takes the width. */
   const listFolded = signal(false);
   const listHidden = () => props.layout === "tablet" && listFolded();
@@ -217,6 +233,12 @@ export function Workspace(props: {
     settingsPush.settle();
     chatPush.settle();
     mobileOpen.set(false);
+    if (id && requirementProject()) {
+      const target = host.requirements().find((item) => item.id === id);
+      if (target && target.projectId !== requirementProject()) {
+        requirementProject.set("");
+      }
+    }
     page.set("requirements");
     requirement.set(id);
     requirementRevision.set(id ? revision : undefined);
@@ -225,6 +247,15 @@ export function Workspace(props: {
       requirement: id || undefined,
       revision: id ? revision : undefined,
     });
+  }
+  function openProjectRequirements(projectId: string) {
+    requirementProject.set(projectId);
+    const matching = host
+      .requirements()
+      .filter((item) => item.projectId === projectId);
+    const keepCurrent = matching.some((item) => item.id === requirement());
+    const nextId = keepCurrent ? requirement() : (matching[0]?.id ?? "");
+    openRequirement(nextId);
   }
   function openKnowledge(projectId?: string, slug?: string) {
     openTask("");
@@ -289,6 +320,56 @@ export function Workspace(props: {
   });
   const newTask = signal(false);
   const setup = signal(start.page === "onboard");
+  const hasNestedOverlay = () =>
+    Boolean(
+      settings() ||
+        newGroup() ||
+        newTask() ||
+        setup() ||
+        templateGallery() !== undefined ||
+        (!switcherOpen() && dismissStackSize() > 0),
+    );
+  keymap.bind(
+    "mod+k",
+    () => {
+      if (phone()) return;
+      if (switcherOpen()) {
+        switcherOpen.set(false);
+        return;
+      }
+      if (!hasNestedOverlay()) switcherOpen.set(true);
+    },
+    { when: "always" },
+  );
+  keymap.bind(
+    {
+      "mod+\\": () => {
+        if (phone() || switcherOpen() || hasNestedOverlay()) return;
+        if (props.layout === "desktop") toggleDesktopSidebar();
+        else if (props.layout === "tablet") toggleList();
+      },
+      "mod+1": () => {
+        if (!phone() && !switcherOpen() && !hasNestedOverlay())
+          navigate("captain");
+      },
+      "mod+2": () => {
+        if (!phone() && !switcherOpen() && !hasNestedOverlay())
+          navigate("requirements");
+      },
+      "mod+3": () => {
+        if (!phone() && !switcherOpen() && !hasNestedOverlay())
+          navigate("tasks");
+      },
+      "mod+4": () => {
+        if (!phone() && !switcherOpen() && !hasNestedOverlay())
+          navigate("knowledge");
+      },
+      "mod+,": () => {
+        if (!phone() && !switcherOpen() && !hasNestedOverlay()) showSettings();
+      },
+    },
+    { when: "notEditing" },
+  );
   let checkedSetup = false;
   const models = useModels();
   const phoneTabs = () => phone() && !keyboardShown();
@@ -680,10 +761,23 @@ export function Workspace(props: {
       >
         <ReconnectingBanner phone={phone()} onConnect={props.onConnect} />
       </If>
+      <If when={props.layout === "desktop"}>
+        <DesktopWorkspaceBar
+          page={page()}
+          settingsOpen={Boolean(settings())}
+          collapsed={collapsed()}
+          onNavigate={navigate}
+          onToggleSidebar={toggleDesktopSidebar}
+          onOpenSwitcher={() => {
+            if (!hasNestedOverlay()) switcherOpen.set(true);
+          }}
+          attachToggle={attachDesktopToggle}
+        />
+      </If>
       <View style={{ ...row, ...grow, alignItems: "stretch" }}>
         <If when={props.layout === "desktop"}>
           <DesktopSidebar
-            page={desktopRail() && settings() ? "settings" : page()}
+            page={page()}
             onNavigate={navigate}
             // A group reads as current only while its conversation is open.
             selected={page() === "chat" && !settings() ? conversation() : ""}
@@ -691,8 +785,22 @@ export function Workspace(props: {
             onCreate={() => newGroup.set(true)}
             onArchived={leaveArchived}
             collapsed={collapsed()}
-            onToggle={() => collapsed.set(!collapsed())}
+            onToggle={toggleDesktopSidebar}
             onDelegation={() => showSettings("Delegation")}
+            selectedProjectId={
+              settings()
+                ? undefined
+                : page() === "knowledge"
+                  ? knowledgeProject() || host.workspaceProjects()[0]?.id
+                  : page() === "requirements"
+                    ? requirementProject() || undefined
+                    : undefined
+            }
+            onProject={(projectId) =>
+              page() === "knowledge"
+                ? openKnowledge(projectId, "")
+                : openProjectRequirements(projectId)
+            }
           />
         </If>
         <If when={props.layout === "tablet"}>
@@ -767,6 +875,8 @@ export function Workspace(props: {
               layout={props.layout}
               requirementId={requirement()}
               revision={requirementRevision()}
+              projectId={requirementProject()}
+              onProjectChange={requirementProject.set}
               onSelect={openRequirement}
               onOpenTask={(id) =>
                 openFullTask(id, "requirements", requirement() || undefined)
@@ -930,6 +1040,32 @@ export function Workspace(props: {
             </View>
           );
         }}
+      </If>
+      <If when={switcherOpen() && !phone()}>
+        <CommandSwitcher
+          page={page()}
+          sidebarCollapsed={collapsed()}
+          onClose={() => switcherOpen.set(false)}
+          onNavigate={navigate}
+          onConversation={open}
+          onRequirement={(id) => openRequirement(id)}
+          onTask={(id) =>
+            openFullTask(id, page() === "captain" ? "captain" : undefined)
+          }
+          onSettings={(section) => showSettings(section)}
+          onNewGroup={() => newGroup.set(true)}
+          onNewTask={() => newTask.set(true)}
+          onToggleSidebar={() => {
+            if (props.layout === "desktop") toggleDesktopSidebar();
+            else if (props.layout === "tablet") toggleList();
+          }}
+          onTogglePanel={
+            props.layout === "desktop" &&
+            (page() === "captain" || page() === "chat")
+              ? () => setDesktopPanelOpen(!desktopPanelOpen())
+              : undefined
+          }
+        />
       </If>
       <If when={newGroup()}>
         <NewConversation

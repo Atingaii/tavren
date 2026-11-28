@@ -12,7 +12,6 @@ import {
   Label,
   row,
   SmoothScroll,
-  TavrenMark,
 } from "../../components";
 import { ModelSelect } from "../../components/model-select";
 import { Spinner } from "../../components/spinner";
@@ -20,6 +19,7 @@ import { StatusDot } from "../../components/status-dot";
 import { showToast } from "../../components/toast";
 import {
   avatar,
+  border,
   control,
   icon,
   radius,
@@ -30,19 +30,19 @@ import { uiText } from "../../i18n";
 import { CaptainFace } from "../../navigation/captain";
 import { useHost } from "../../services/host";
 import { problemText } from "../../services/problem-text";
-import { Badge, Callout } from "../../ui";
+import { Badge, Callout, MonoChip } from "../../ui";
 import { createRuntimeListing, reachable } from "../settings/runtimes/listing";
 import { captainReadiness } from "./captain-readiness";
 import { captainLiveCounts } from "./captain-strip";
 
-const cardMaxWidth = 640;
+const columnMaxWidth = 760;
 const modelPickerMinWidth = 180;
 
 /**
- * Captain's home surface when the conversation has no messages yet.
- * - Unready (missing model or project): clear, actionable next steps instead of looking ready to delegate.
- * - Ready with active work / decisions: highlights what needs attention or is running right now.
- * - Ready & quiet: concise workspace context + direct prompt invitation without repetitive filler copy.
+ * Captain's empty workbench pane (left-aligned, top-anchored, hairline-structured).
+ * - Unready: compact left-aligned actionable checklist rows without an oversized hero bubble.
+ * - Ready with live items: high-density decision & active-work rows linked to the inspector pane.
+ * - Ready & quiet: restrained operational prompt with inline quick jumps and real telemetry chips.
  */
 export function CaptainHomeEmpty(props: {
   phone: boolean;
@@ -138,17 +138,17 @@ export function CaptainHomeEmpty(props: {
       scrollbar={false}
       contentStyle={{
         flexGrow: 1,
-        justifyContent: "center",
-        alignItems: "center",
-        paddingHorizontal: props.phone ? space[16] : space[24],
-        paddingVertical: props.phone ? space[16] : space[24],
+        justifyContent: "flex-start",
+        alignItems: "flex-start",
+        paddingHorizontal: props.phone ? space[16] : space[20],
+        paddingVertical: space[16],
       }}
     >
       <View
         testID="captain-home-empty"
         style={{
           width: "100%",
-          maxWidth: cardMaxWidth,
+          maxWidth: columnMaxWidth,
           gap: space[12],
         }}
       >
@@ -161,61 +161,33 @@ export function CaptainHomeEmpty(props: {
                 <If
                   when={hasLiveItems()}
                   else={
-                    <View
-                      style={{
-                        gap: space[12],
-                        padding: props.phone ? space[16] : space[20],
-                        borderRadius: radius.lg,
-                        borderWidth: 1,
-                        borderColor: c().border,
-                        backgroundColor: c().surface,
-                      }}
-                    >
-                      <View style={{ ...row, gap: space[8] }}>
-                        <TavrenMark size={icon.sm} />
-                        <Label
-                          variant="caption"
-                          weight={weight.strong}
-                          tone="mutedInk"
-                          lines={1}
-                        >
-                          Tavren
+                    <View style={{ gap: space[12] }}>
+                      <View
+                        style={{
+                          ...row,
+                          flexWrap: "wrap",
+                          gap: space[8],
+                          paddingBottom: space[12],
+                          borderBottomWidth: 1,
+                          borderColor: c().border,
+                        }}
+                      >
+                        <CaptainFace size={avatar.sm} />
+                        <Label variant="body" weight={weight.strong}>
+                          {uiText("captainReadyTitle")}
                         </Label>
-                        <If
-                          when={
-                            readiness().captainModelShort || projectSummary()
-                          }
-                        >
-                          <Label
-                            variant="caption"
-                            tone="muted"
-                            lines={1}
-                            style={{ flex: 1 }}
-                          >
-                            {[
-                              readiness().captainModelShort,
-                              projectSummary()
-                                ? uiText("captainProjectLabelWithValue", {
-                                    value: projectSummary(),
-                                  })
-                                : undefined,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </Label>
+                        <If when={readiness().captainModelShort}>
+                          {(modelName) => (
+                            <MonoChip text={modelName()} accent />
+                          )}
+                        </If>
+                        <If when={projectSummary()}>
+                          {(projectLabel) => <MonoChip text={projectLabel()} />}
                         </If>
                       </View>
-                      <View style={{ ...row, gap: space[12] }}>
-                        <CaptainFace size={avatar.lg} />
-                        <View style={{ flex: 1, minWidth: 0, gap: space[2] }}>
-                          <Label variant="subtitle" weight={weight.strong}>
-                            {uiText("captainReadyTitle")}
-                          </Label>
-                          <Label variant="small" tone="mutedInk">
-                            {uiText("captainReadyDescription")}
-                          </Label>
-                        </View>
-                      </View>
+                      <Label variant="small" tone="mutedInk">
+                        {uiText("captainReadyDescription")}
+                      </Label>
                       <If when={props.onRequirements || props.onAllTasks}>
                         <View
                           style={{
@@ -230,7 +202,7 @@ export function CaptainHomeEmpty(props: {
                               label={uiText("captainOpenRequirements")}
                               icon="requirements"
                               tone="plain"
-                              size={control.md}
+                              size={control.sm}
                               onPress={() => props.onRequirements?.()}
                             />
                           </If>
@@ -239,7 +211,7 @@ export function CaptainHomeEmpty(props: {
                               label={uiText("captainOpenTasks")}
                               icon="tasks"
                               tone="plain"
-                              size={control.md}
+                              size={control.sm}
                               onPress={() => props.onAllTasks?.()}
                             />
                           </If>
@@ -248,51 +220,35 @@ export function CaptainHomeEmpty(props: {
                     </View>
                   }
                 >
-                  <View
-                    style={{
-                      gap: space[12],
-                      padding: props.phone ? space[16] : space[20],
-                      borderRadius: radius.lg,
-                      borderWidth: 1,
-                      borderColor: c().border,
-                      backgroundColor: c().surface,
-                    }}
-                  >
-                    <View style={{ ...row, gap: space[8] }}>
-                      <TavrenMark size={icon.sm} />
-                      <Label
-                        variant="caption"
-                        weight={weight.strong}
-                        tone="mutedInk"
-                        lines={1}
-                      >
-                        Tavren
+                  <View style={{ gap: space[12] }}>
+                    <View
+                      style={{
+                        ...row,
+                        flexWrap: "wrap",
+                        gap: space[8],
+                        paddingBottom: space[8],
+                        borderBottomWidth: 1,
+                        borderColor: c().border,
+                      }}
+                    >
+                      <CaptainFace size={avatar.sm} />
+                      <Label variant="body" weight={weight.strong}>
+                        {uiText("captainOverviewTitle")}
                       </Label>
-                      <If
-                        when={readiness().captainModelShort || projectSummary()}
-                      >
-                        <Label
-                          variant="caption"
-                          tone="muted"
-                          lines={1}
-                          style={{ flex: 1 }}
-                        >
-                          {[readiness().captainModelShort, projectSummary()]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </Label>
+                      <If when={readiness().captainModelShort}>
+                        {(modelName) => <MonoChip text={modelName()} accent />}
+                      </If>
+                      <If when={projectSummary()}>
+                        {(projectLabel) => <MonoChip text={projectLabel()} />}
                       </If>
                     </View>
-                    <View style={{ ...row, gap: space[12] }}>
-                      <CaptainFace size={avatar.lg} />
-                      <View style={{ flex: 1, minWidth: 0, gap: space[2] }}>
-                        <Label variant="subtitle" weight={weight.strong}>
-                          {uiText("captainOverviewTitle")}
-                        </Label>
-                      </View>
-                    </View>
 
-                    <View style={{ gap: space[8] }}>
+                    <View
+                      style={{
+                        borderTopWidth: 1,
+                        borderColor: c().border,
+                      }}
+                    >
                       <If when={decisionTotal() > 0}>
                         <FocusSummaryRow
                           accent={counts().blocked > 0 ? "red" : "warning"}
@@ -363,60 +319,42 @@ export function CaptainHomeEmpty(props: {
                 </If>
               }
             >
-              <View
-                testID="captain-setup-checklist"
-                style={{
-                  borderWidth: 1,
-                  borderRadius: radius.lg,
-                  borderColor: c().border,
-                  backgroundColor: c().surface,
-                  overflow: "hidden",
-                }}
-              >
+              <View testID="captain-setup-checklist" style={{ gap: space[8] }}>
                 <View
                   style={{
-                    ...row,
-                    gap: space[12],
-                    padding: props.phone ? space[12] : space[16],
+                    gap: space[4],
+                    paddingBottom: space[12],
                     borderBottomWidth: 1,
                     borderColor: c().border,
-                    backgroundColor: c().warningFill,
                   }}
                 >
-                  <CaptainFace size={avatar.md} />
-                  <View style={{ flex: 1, minWidth: 0, gap: space[2] }}>
-                    <View style={{ ...row, flexWrap: "wrap", gap: space[8] }}>
-                      <Label variant="body" weight={weight.strong}>
-                        {uiText(
-                          readiness().phase === "needs_model"
-                            ? "captainSetupModelHeading"
-                            : "captainSetupProjectHeading",
-                        )}
-                      </Label>
-                      <Badge
-                        label={uiText("captainSetupBadge")}
-                        tone="warning"
-                        size="caption"
-                      />
-                    </View>
-                    <Label variant="caption" tone="warningInk">
+                  <View style={{ ...row, flexWrap: "wrap", gap: space[8] }}>
+                    <CaptainFace size={avatar.sm} />
+                    <Label variant="body" weight={weight.strong}>
                       {uiText(
                         readiness().phase === "needs_model"
-                          ? "captainSetupModelSubtitle"
-                          : "captainSetupProjectSubtitle",
+                          ? "captainSetupModelHeading"
+                          : "captainSetupProjectHeading",
                       )}
                     </Label>
+                    <Badge
+                      label={uiText("captainSetupBadge")}
+                      tone="warning"
+                      size="caption"
+                    />
                   </View>
+                  <Label variant="small" tone="muted">
+                    {uiText(
+                      readiness().phase === "needs_model"
+                        ? "captainSetupModelSubtitle"
+                        : "captainSetupProjectSubtitle",
+                    )}
+                  </Label>
                 </View>
 
-                <View
-                  style={{
-                    padding: props.phone ? space[12] : space[16],
-                    gap: space[12],
-                  }}
-                >
-                  <SetupStep
-                    index={1}
+                <View>
+                  <SetupRow
+                    code="01"
                     done={readiness().modelReady}
                     active={!readiness().modelReady}
                     title={uiText("captainSetupStepModelTitle")}
@@ -489,17 +427,10 @@ export function CaptainHomeEmpty(props: {
                         </View>
                       </If>
                     </If>
-                  </SetupStep>
+                  </SetupRow>
 
-                  <View
-                    style={{
-                      height: 1,
-                      backgroundColor: c().border,
-                    }}
-                  />
-
-                  <SetupStep
-                    index={2}
+                  <SetupRow
+                    code="02"
                     done={readiness().projectReady}
                     active={readiness().modelReady && !readiness().projectReady}
                     title={uiText("captainSetupStepProjectTitle")}
@@ -551,10 +482,10 @@ export function CaptainHomeEmpty(props: {
                             style={{
                               gap: space[8],
                               padding: space[12],
-                              borderRadius: radius.md,
+                              borderRadius: radius.sm,
                               borderWidth: 1,
                               borderColor: c().border,
-                              backgroundColor: c().canvas,
+                              backgroundColor: c().surface,
                             }}
                           >
                             <If when={projectError()}>
@@ -615,42 +546,44 @@ export function CaptainHomeEmpty(props: {
                         </If>
                       </If>
                     </If>
-                  </SetupStep>
+                  </SetupRow>
+                </View>
 
-                  <If when={readiness().phase === "needs_project"}>
-                    <Label variant="caption" tone="muted">
-                      {uiText("captainProjectOptionalChatNote")}
-                    </Label>
-                  </If>
-                  <If when={detectedNativeRuntimes().length > 0}>
-                    <View
-                      style={{
-                        gap: space[4],
-                        padding: space[12],
-                        borderRadius: radius.md,
-                        borderWidth: 1,
-                        borderColor: c().border,
-                        backgroundColor: c().canvas,
-                      }}
-                    >
-                      <View style={{ ...row, gap: space[8] }}>
-                        <StatusDot color={c().green} />
-                        <Label
-                          variant="small"
-                          weight={weight.strong}
-                          style={{ flex: 1, minWidth: 0 }}
-                        >
-                          {uiText("captainNativeRuntimesReady", {
-                            runtimes: detectedNativeRuntimes().join(", "),
-                          })}
-                        </Label>
-                      </View>
-                      <Label variant="caption" tone="muted">
-                        {uiText("captainNativeRuntimesScopeNote")}
+                <If when={readiness().phase === "needs_project"}>
+                  <Label variant="caption" tone="muted">
+                    {uiText("captainProjectOptionalChatNote")}
+                  </Label>
+                </If>
+                <If when={detectedNativeRuntimes().length > 0}>
+                  <View
+                    style={{
+                      gap: space[4],
+                      paddingVertical: space[8],
+                      paddingHorizontal: space[12],
+                      borderLeftWidth: border.thick,
+                      borderLeftColor: c().green,
+                      borderWidth: 1,
+                      borderColor: c().border,
+                      backgroundColor: c().surface,
+                    }}
+                  >
+                    <View style={{ ...row, flexWrap: "wrap", gap: space[8] }}>
+                      <StatusDot color={c().green} />
+                      <Label
+                        variant="small"
+                        weight={weight.strong}
+                        style={{ flexShrink: 1, minWidth: 0 }}
+                      >
+                        {uiText("captainNativeRuntimesReady", {
+                          runtimes: detectedNativeRuntimes().join(", "),
+                        })}
                       </Label>
                     </View>
-                  </If>
-                </View>
+                    <Label variant="caption" tone="muted">
+                      {uiText("captainNativeRuntimesScopeNote")}
+                    </Label>
+                  </View>
+                </If>
               </View>
             </If>
           }
@@ -660,11 +593,9 @@ export function CaptainHomeEmpty(props: {
             style={{
               ...row,
               gap: space[12],
-              padding: props.phone ? space[16] : space[20],
-              borderRadius: radius.lg,
-              borderWidth: 1,
+              paddingVertical: space[12],
+              borderBottomWidth: 1,
               borderColor: c().border,
-              backgroundColor: c().surface,
             }}
           >
             <Spinner size={icon.md} tone="muted" />
@@ -683,8 +614,8 @@ export function CaptainHomeEmpty(props: {
   );
 }
 
-function SetupStep(props: {
-  index: number;
+function SetupRow(props: {
+  code: string;
   done: boolean;
   active: boolean;
   title: string;
@@ -693,26 +624,36 @@ function SetupStep(props: {
 }) {
   const c = colors();
   return (
-    <View style={{ gap: space[8] }}>
+    <View
+      style={{
+        gap: space[8],
+        paddingVertical: space[12],
+        paddingLeft: props.active ? space[12] - border.thick : 0,
+        borderLeftWidth: props.active ? border.thick : 0,
+        borderLeftColor: props.active ? c().blue : "transparent",
+        borderBottomWidth: 1,
+        borderColor: c().border,
+      }}
+    >
       <View style={{ ...row, alignItems: "flex-start", gap: space[8] }}>
         <View
           style={{
             width: control.sm,
             height: control.sm,
-            borderRadius: radius.full,
+            borderRadius: radius.sm,
             alignItems: "center",
             justifyContent: "center",
             borderWidth: 1,
             borderColor: props.done
               ? c().green
               : props.active
-                ? c().warning
+                ? c().blue
                 : c().border,
             backgroundColor: props.done
               ? c().greenFill
               : props.active
-                ? c().warningFill
-                : c().canvas,
+                ? c().blueFill
+                : c().surface,
             flexShrink: 0,
           }}
         >
@@ -721,11 +662,11 @@ function SetupStep(props: {
             else={
               <Label
                 variant="caption"
-                tone={props.active ? "warningInk" : "muted"}
+                tone={props.active ? "blue" : "muted"}
                 weight={weight.strong}
                 mono
               >
-                {String(props.index)}
+                {props.code}
               </Label>
             }
           >
@@ -784,12 +725,14 @@ function FocusSummaryRow(props: {
       style={{
         ...row,
         gap: space[8],
-        paddingHorizontal: space[12],
+        paddingLeft: space[12] - border.thick,
+        paddingRight: space[12],
         paddingVertical: space[12],
-        borderRadius: radius.md,
-        borderWidth: 1,
+        borderLeftWidth: border.thick,
+        borderLeftColor: barColor(),
+        borderBottomWidth: 1,
         borderColor: c().border,
-        backgroundColor: c().canvas,
+        backgroundColor: c().surface,
         cursor: "pointer",
       }}
     >

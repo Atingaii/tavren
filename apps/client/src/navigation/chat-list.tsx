@@ -82,9 +82,8 @@ export function ChatList(
     ...row,
     justifyContent: "space-between",
     height: space[32],
-    paddingHorizontal: space[16],
-    borderTopWidth: props.layout === "desktop" ? 1 : 0,
-    borderBottomWidth: props.layout === "desktop" ? 0 : 1,
+    paddingHorizontal: props.layout === "desktop" ? space[12] : space[16],
+    borderBottomWidth: 1,
     flexShrink: 0,
   } as const;
   return (

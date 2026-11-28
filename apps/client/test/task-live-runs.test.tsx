@@ -17,6 +17,7 @@ for (const [name, width, height] of sizes) {
     await app.waitUntil(() => has(app.texts(), "Bo is answering"));
     expect(has(app.texts(), "Ada is working")).toBe(true);
     expect(has(app.texts(), "Bo is answering (mentioned)")).toBe(true);
+    expect(app.shows("id:task-loading-running")).toBe(true);
   });
 
   test(`a mentioned agent's line opens its own session's log (${name})`, async () => {
@@ -40,6 +41,7 @@ for (const [name, width, height] of sizes) {
     // The task's own run state is its executor's: delivered, not running.
     expect(app.texts()).not.toContain("Running");
     expect(has(app.texts(), "In progress")).toBe(false);
+    expect(app.shows("id:task-loading-running")).toBe(false);
   });
 }
 

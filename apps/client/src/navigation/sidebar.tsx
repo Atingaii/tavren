@@ -1,9 +1,12 @@
-import type { RoutineSummary } from "@eta/client-contracts";
-import type { ViewRef } from "nsh";
+import type {
+  ConversationSummary,
+  RoutineSummary,
+} from "@eta/client-contracts";
+import type { KeyEvent, ViewRef } from "nsh";
 import type { Layout } from "../components";
 import type { ChatListProps } from "./chat-list";
 import type { Destination, Navigation } from "./routes";
-import { signal, View } from "nsh";
+import { computed, signal, View } from "nsh";
 import { paneWidth } from "../app/pane-width";
 import {
   Caption,
@@ -14,54 +17,41 @@ import {
   PaneHandle,
   row,
   sizes,
-  TavrenMark,
+  SmoothScroll,
 } from "../components";
 import { pickerTarget } from "../components/element-picker";
 import { StatusDot } from "../components/status-dot";
-import {
-  border,
-  control,
-  icon,
-  radius,
-  space,
-  weight,
-} from "../components/tokens";
-import { useText } from "../i18n";
-import { taskNeedsAttention } from "../pages/tasks/status";
+import { border, icon, radius, space, weight } from "../components/tokens";
+import { uiText, useText } from "../i18n";
 import { useHost } from "../services/host";
-import { CaptainCard, RailCaptain } from "./captain";
 import { ChatList } from "./chat-list";
-import { RailButton } from "./rail-controls";
-import { primarySections, secondarySections } from "./routes";
+import { secondarySections } from "./routes";
 
-/** A destination: a row in the wide sidebar, a cell in the tablet rail, a tab on a phone (the
- * tab bar's height inside its top border). */
+/** A destination: a row in a list, a cell in the tablet rail, a tab on a phone. */
 const itemHeight = {
   wide: 32,
-  /** A section edge to edge in the sidebar, as tall as its header. */
-  flush: space[40],
   rail: 48,
   phone: sizes.phoneNav - border.hair,
 } as const;
-/** Five tabs across a phone. */
 const phoneItemWidth = "20%";
-/** An unread count over a rail or tab icon. */
 const badgeHeight = 16;
-const footerHeight = 36;
-/** Negative right margin to align a centered icon-only button's glyph with `space[16]`. */
-const collapseButtonRightInset = -(control.md - icon.md) / 2;
+const defaultVisibleProjects = 5;
+const expandedProjectsMaxHeight = 224;
+const treeKeys = [
+  "ArrowDown",
+  "ArrowUp",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+];
 
 export function NavItem(props: {
   item: Destination;
   selected: boolean;
   layout: Layout;
   count?: number;
-  /** Edge to edge with a divider on that side: the sidebar's sections
-   * (under them, like the rows below) and Settings (over it, at the foot). */
-  flush?: "top" | "bottom";
-  /** One step down: the section rows under the wordmark, not Settings. */
   compact?: boolean;
-  /** Subtle secondary entry under Operations. */
   secondary?: boolean;
   onPress: () => void;
 }) {
@@ -85,20 +75,20 @@ export function NavItem(props: {
       style={{
         ...(wide() ? row : { alignItems: "center", justifyContent: "center" }),
         height: wide()
-          ? props.compact
-            ? space[32]
-            : props.flush
-              ? itemHeight.wide
-              : itemHeight.wide
+          ? itemHeight.wide
           : phone()
             ? itemHeight.phone
             : itemHeight.rail,
-        ...(wide()
-          ? { marginHorizontal: space[8] }
-          : { width: phone() ? phoneItemWidth : "100%" }),
+        width: phone() ? phoneItemWidth : "100%",
         flexShrink: 0,
-        paddingHorizontal: wide() ? space[8] : 0,
-        borderRadius: wide() ? radius.sm : 0,
+        paddingLeft: wide()
+          ? props.selected
+            ? space[12] - border.thick
+            : space[12]
+          : 0,
+        paddingRight: wide() ? space[12] : 0,
+        borderLeftWidth: wide() && props.selected ? border.thick : 0,
+        borderLeftColor: wide() && props.selected ? c().blue : "transparent",
         gap: wide() ? space[8] : space[4],
         backgroundColor:
           props.selected && !phone() ? c().selected : "transparent",
@@ -107,15 +97,7 @@ export function NavItem(props: {
     >
       <Icon
         name={props.item[2]}
-        size={
-          wide()
-            ? props.compact
-              ? icon.sm
-              : icon.md
-            : phone()
-              ? icon.lg
-              : icon.md
-        }
+        size={wide() ? icon.sm : phone() ? icon.lg : icon.md}
         tone={
           props.selected
             ? wide()
@@ -130,7 +112,7 @@ export function NavItem(props: {
         testID={wide() ? `sidebar-nav-icon-${props.item[0]}` : undefined}
       />
       <Label
-        variant={wide() ? (props.compact ? "small" : "body") : "caption"}
+        variant={wide() ? "small" : "caption"}
         tone={
           props.selected
             ? "ink"
@@ -147,22 +129,23 @@ export function NavItem(props: {
       </Label>
       <If when={(props.count ?? 0) > 0}>
         <Label
-          variant={wide() ? "caption" : "caption"}
+          variant="caption"
           tone={wide() ? "warningInk" : "buttonInk"}
           weight={wide() ? weight.strong : weight.regular}
+          mono={wide()}
           style={
             wide()
               ? {
-                  paddingHorizontal: space[8],
-                  paddingVertical: space[1],
-                  borderRadius: radius.full,
+                  paddingHorizontal: space[4],
+                  paddingVertical: 1,
+                  borderRadius: radius.sm,
                   backgroundColor: c().warningFill,
                 }
               : {
                   position: "absolute",
                   height: badgeHeight,
                   minWidth: badgeHeight,
-                  borderRadius: radius.full,
+                  borderRadius: radius.sm,
                   textAlign: "center",
                   top: phone() ? 8 : 4,
                   left: phone() ? "56%" : "62%",
@@ -177,209 +160,406 @@ export function NavItem(props: {
   );
 }
 
+/**
+ * Narrower desktop Session & Project Navigator beside the active pane.
+ * Primary workspace tabs (Captain, Requirements, Tasks, Knowledge) and Settings live in
+ * `DesktopWorkspaceBar` so nothing is duplicated across two nav surfaces.
+ */
 export function DesktopSidebar(
   props: Navigation &
     Omit<ChatListProps, "layout"> & {
       collapsed: boolean;
       onToggle: () => void;
       onDelegation?: () => void;
+      selectedProjectId?: string;
+      onProject?: (projectId: string) => void;
     },
 ) {
   const text = useText();
   const c = colors();
   const host = useHost();
   const opsOpen = signal(false);
+  const projectsExpanded = signal(false);
+  const expandedProjects = signal(new Set<string>());
+  const projectRows = new Map<string, ViewRef>();
+  let search = "";
+  let lastSearch = 0;
   const secondaryActive = () =>
     props.page === "routines" || props.page === "plugins";
   const opsExpanded = () => opsOpen() || secondaryActive();
-  const taskAttention = () => host.tasks().filter(taskNeedsAttention).length;
-  const requirementAttention = () =>
-    host.requirements().filter((item) => item.status === "in_review").length;
+  const projects = () => host.workspaceProjects();
+  const visibleProjects = () =>
+    projectsExpanded()
+      ? projects()
+      : projects().slice(0, defaultVisibleProjects);
+  const sessionsByProject = computed(() => {
+    const grouped = new Map<string, ConversationSummary[]>();
+    for (const session of host.conversations()) {
+      if (session.kind !== "group" || session.archived || !session.projectId)
+        continue;
+      const sessions = grouped.get(session.projectId);
+      if (sessions) sessions.push(session);
+      else grouped.set(session.projectId, [session]);
+    }
+    return grouped;
+  });
+  const sessionsFor = (id: string) => sessionsByProject().get(id) ?? [];
+
+  function toggleProject(id: string, expand = !expandedProjects().has(id)) {
+    expandedProjects.update((current) => {
+      const next = new Set(current);
+      if (expand) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+  function registerRow(id: string, node: ViewRef | null) {
+    if (node) projectRows.set(id, node);
+    else projectRows.delete(id);
+  }
+  function treeKey(event: KeyEvent, id: string, projectId: string) {
+    if (
+      event.modifiers.platform ||
+      event.modifiers.control ||
+      event.modifiers.alt
+    )
+      return;
+    const { key } = event;
+    if (key === "ArrowLeft") {
+      if (id !== projectId) projectRows.get(projectId)?.focus();
+      else if (expandedProjects().has(projectId))
+        toggleProject(projectId, false);
+      return;
+    }
+    if (key === "ArrowRight") {
+      const first = sessionsFor(projectId)[0];
+      if (id !== projectId || !first) return;
+      if (expandedProjects().has(projectId)) projectRows.get(first.id)?.focus();
+      else toggleProject(projectId, true);
+      return;
+    }
+    const rows = visibleProjects().flatMap((project) => [
+      { id: project.id, name: project.name },
+      ...(expandedProjects().has(project.id) ? sessionsFor(project.id) : []),
+    ]);
+    const current = rows.findIndex((entry) => entry.id === id);
+    const nextIndex =
+      key === "Home"
+        ? 0
+        : key === "End"
+          ? rows.length - 1
+          : key === "ArrowUp"
+            ? current - 1
+            : key === "ArrowDown"
+              ? current + 1
+              : -1;
+    const next = rows[nextIndex];
+    if (next) projectRows.get(next.id)?.focus();
+    if (key.length !== 1 || !/^[\p{L}\p{N}]$/u.test(key)) return;
+    const now = Date.now();
+    search = (now - lastSearch < 650 ? search : "") + key.toLowerCase();
+    lastSearch = now;
+    const ranked = [...rows.slice(current + 1), ...rows.slice(0, current + 1)];
+    const match = ranked.find((candidate) =>
+      candidate.name.toLowerCase().startsWith(search),
+    );
+    if (match) projectRows.get(match.id)?.focus();
+  }
+  const projectsSectionLabel = () =>
+    props.page === "knowledge"
+      ? uiText("navigatorProjectsKnowledge")
+      : uiText("navigatorProjectsRequirements");
   const routineAlerts = () =>
     host
       .list<RoutineSummary>("routines")
       .reduce((sum, item) => sum + item.unseenFailures, 0);
-  let focusToggle = false;
-  function toggleSidebar() {
-    focusToggle = true;
-    props.onToggle();
-  }
-  function attachToggle(node: ViewRef | null) {
-    if (!node || !focusToggle) return;
-    focusToggle = false;
-    node.focus();
-  }
+
   return (
-    <View
-      testID="desktop-sidebar"
-      style={{
-        width: props.collapsed ? sizes.rail : paneWidth("sidebar"),
-        height: "100%",
-        flexShrink: 0,
-        borderRightWidth: 1,
-        borderColor: c().border,
-        backgroundColor: c().surface,
-      }}
-    >
+    <If when={!props.collapsed}>
       <View
+        testID="desktop-sidebar"
         style={{
-          ...row,
-          justifyContent: props.collapsed ? "center" : "space-between",
-          height: space[40],
-          paddingHorizontal: props.collapsed ? space[4] : space[16],
-          borderBottomWidth: 1,
-          borderColor: c().border,
+          width: paneWidth("sidebar"),
+          height: "100%",
           flexShrink: 0,
+          borderRightWidth: 1,
+          borderColor: c().border,
+          backgroundColor: c().surface,
         }}
       >
-        <If when={props.collapsed}>
-          <RailButton
-            label={text("expandSidebar")}
-            icon="sidebar"
-            size={control.md}
-            iconSize={icon.md}
-            expanded={false}
-            attach={attachToggle}
-            onPress={toggleSidebar}
-          />
-        </If>
-        <If when={!props.collapsed}>
+        <ChatList
+          layout="desktop"
+          collapsed={false}
+          selected={props.selected}
+          onConversation={props.onConversation}
+          onCreate={props.onCreate}
+          onArchived={props.onArchived}
+        />
+        <If when={projects().length > 0}>
           <View
+            testID="sidebar-projects"
             style={{
-              ...row,
-              width: "100%",
-              justifyContent: "space-between",
+              flexShrink: 0,
+              borderTopWidth: 1,
+              borderColor: c().border,
             }}
           >
             <View
-              testID="sidebar-brand-mark"
-              accessibilityLabel={`${text("workbench")} · ${text("brandSubtitle")}`}
-              style={{ ...row, gap: space[8], minWidth: 0, flex: 1 }}
-            >
-              <TavrenMark size={icon.md} />
-              <Label
-                variant="body"
-                weight={weight.strong}
-                tracking="tight"
-                tone="ink"
-                lines={1}
-              >
-                {text("workbench")}
-              </Label>
-            </View>
-            <RailButton
-              label={text("collapseSidebar")}
-              icon="sidebar"
-              size={control.md}
-              iconSize={icon.md}
-              iconTestID="sidebar-collapse-icon"
-              expanded
-              style={{ marginRight: collapseButtonRightInset }}
-              attach={attachToggle}
-              onPress={toggleSidebar}
-            />
-          </View>
-        </If>
-      </View>
-      <If
-        when={props.collapsed}
-        else={
-          <CaptainCard
-            selected={props.page === "captain"}
-            onPress={() => props.onNavigate("captain")}
-          />
-        }
-      >
-        <RailCaptain
-          selected={props.page === "captain"}
-          onPress={() => props.onNavigate("captain")}
-        />
-      </If>
-      <View
-        web={{ element: "nav" }}
-        accessibilityLabel={`${text("workbench")} · ${text("brandSubtitle")}`}
-        style={{
-          flexShrink: 0,
-          ...(props.collapsed
-            ? {
-                alignItems: "center",
-                paddingVertical: space[8],
-                gap: space[4],
+              style={{
+                ...row,
+                justifyContent: "space-between",
+                height: space[24],
+                paddingHorizontal: space[12],
+                gap: space[8],
                 borderBottomWidth: 1,
                 borderColor: c().border,
-              }
-            : {
-                paddingTop: space[8],
-                paddingBottom: space[8],
-                gap: space[2],
-              }),
-        }}
-      >
-        <If when={!props.collapsed}>
-          <View
-            style={{
-              ...row,
-              height: space[24],
-              paddingHorizontal: space[16],
-            }}
-          >
-            <Caption text={text("workspaceSection")} />
+              }}
+            >
+              <Caption
+                text={projectsSectionLabel()}
+                style={{ flex: 1, minWidth: 0 }}
+              />
+              <Label variant="caption" tone="muted" mono>
+                {projects().length}
+              </Label>
+            </View>
+            <SmoothScroll
+              style={{ maxHeight: expandedProjectsMaxHeight }}
+              scrollbar={false}
+            >
+              <View role="tree" accessibilityLabel={uiText("projectTreeLabel")}>
+                <Each of={visibleProjects()} key={(project) => project.id}>
+                  {(project) => {
+                    const selected = () =>
+                      props.selectedProjectId === project().id;
+                    const open = () => expandedProjects().has(project().id);
+                    const hasSessions = () =>
+                      sessionsFor(project().id).length > 0;
+                    return (
+                      <View>
+                        <View
+                          style={{
+                            ...row,
+                            borderBottomWidth: border.hair,
+                            borderColor: c().border,
+                          }}
+                        >
+                          <If
+                            when={hasSessions()}
+                            else={<View style={{ width: space[24] }} />}
+                          >
+                            <View
+                              role="button"
+                              testID={`sidebar-project-expand-${project().id}`}
+                              accessibilityLabel={uiText(
+                                open() ? "collapseProject" : "expandProject",
+                                { name: project().name },
+                              )}
+                              accessibilityState={{ expanded: open() }}
+                              onPress={() => toggleProject(project().id)}
+                              focusVisibleStyle={focusRing(c(), "inset")}
+                              style={{
+                                width: space[24],
+                                alignSelf: "stretch",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                cursor: "pointer",
+                              }}
+                            >
+                              <Icon
+                                name={open() ? "down" : "right"}
+                                size={icon.sm}
+                                tone="muted"
+                              />
+                            </View>
+                          </If>
+                          <View
+                            testID={`sidebar-project-${project().id}`}
+                            role="treeitem"
+                            focusable
+                            ref={(node) => registerRow(project().id, node)}
+                            accessibilityLabel={project().name}
+                            accessibilityLevel={1}
+                            accessibilityState={{
+                              selected: selected(),
+                              expanded: hasSessions() ? open() : undefined,
+                            }}
+                            tooltip={`${project().name} — ${project().display}`}
+                            captureKeys={treeKeys}
+                            onKeyDown={(event) =>
+                              treeKey(event, project().id, project().id)
+                            }
+                            onPress={() =>
+                              props.onProject
+                                ? props.onProject(project().id)
+                                : props.onNavigate("requirements")
+                            }
+                            hoverStyle={{ backgroundColor: c().selected }}
+                            focusVisibleStyle={focusRing(c(), "inset")}
+                            style={{
+                              flex: 1,
+                              minWidth: 0,
+                              gap: space[2],
+                              paddingVertical: space[4],
+                              paddingHorizontal: space[8],
+                              borderRadius: radius.lg,
+                              backgroundColor: selected()
+                                ? c().selected
+                                : "transparent",
+                              cursor: "pointer",
+                            }}
+                          >
+                            <View
+                              testID={`sidebar-project-name-${project().id}`}
+                              style={{ ...row, minWidth: 0, gap: space[4] }}
+                            >
+                              <Icon
+                                name="folder"
+                                size={icon.sm}
+                                tone={selected() ? "blue" : "muted"}
+                              />
+                              <Label
+                                variant="small"
+                                weight={
+                                  selected() ? weight.strong : weight.regular
+                                }
+                                tone="ink"
+                                lines={1}
+                                style={{ flex: 1, minWidth: 0 }}
+                              >
+                                {project().name}
+                              </Label>
+                            </View>
+                            <View
+                              testID={`sidebar-project-path-${project().id}`}
+                              style={{ width: "100%" }}
+                            >
+                              <Label
+                                variant="caption"
+                                tone="muted"
+                                mono
+                                lines={1}
+                              >
+                                {project().display}
+                              </Label>
+                            </View>
+                          </View>
+                        </View>
+                        <If when={open()}>
+                          <View
+                            role="group"
+                            style={{
+                              marginLeft: space[16],
+                              paddingLeft: space[8],
+                              borderLeftWidth: border.hair,
+                              borderColor: c().border,
+                            }}
+                          >
+                            <Each
+                              of={sessionsFor(project().id)}
+                              key={(session) => session.id}
+                            >
+                              {(session) => (
+                                <View
+                                  role="treeitem"
+                                  testID={`sidebar-project-session-${session().id}`}
+                                  focusable
+                                  ref={(node) =>
+                                    registerRow(session().id, node)
+                                  }
+                                  accessibilityLabel={session().name}
+                                  accessibilityLevel={2}
+                                  accessibilityState={{
+                                    selected: props.selected === session().id,
+                                  }}
+                                  captureKeys={treeKeys}
+                                  onKeyDown={(event) =>
+                                    treeKey(event, session().id, project().id)
+                                  }
+                                  onPress={() =>
+                                    props.onConversation(session().id)
+                                  }
+                                  focusVisibleStyle={focusRing(c(), "inset")}
+                                  hoverStyle={{ backgroundColor: c().selected }}
+                                  style={{
+                                    ...row,
+                                    height: space[32],
+                                    gap: space[8],
+                                    paddingHorizontal: space[8],
+                                    borderRadius: radius.lg,
+                                    backgroundColor:
+                                      props.selected === session().id
+                                        ? c().selected
+                                        : "transparent",
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  <Icon
+                                    name="chat"
+                                    size={icon.sm}
+                                    tone="muted"
+                                  />
+                                  <Label
+                                    variant="small"
+                                    lines={1}
+                                    style={{ flex: 1, minWidth: 0 }}
+                                  >
+                                    {session().name}
+                                  </Label>
+                                </View>
+                              )}
+                            </Each>
+                          </View>
+                        </If>
+                      </View>
+                    );
+                  }}
+                </Each>
+              </View>
+            </SmoothScroll>
+            <If when={projects().length > defaultVisibleProjects}>
+              <View
+                testID="sidebar-projects-toggle"
+                role="button"
+                accessibilityLabel={
+                  projectsExpanded()
+                    ? uiText("showFewerProjects")
+                    : uiText("showAllProjects", { count: projects().length })
+                }
+                accessibilityState={{ expanded: projectsExpanded() }}
+                onPress={() => projectsExpanded.set(!projectsExpanded())}
+                hoverStyle={{ backgroundColor: c().selected }}
+                focusVisibleStyle={focusRing(c(), "inset")}
+                style={{
+                  ...row,
+                  justifyContent: "space-between",
+                  height: space[32],
+                  paddingHorizontal: space[12],
+                  gap: space[8],
+                  borderBottomWidth: 1,
+                  borderColor: c().border,
+                  cursor: "pointer",
+                }}
+              >
+                <Label variant="caption" tone="mutedInk" lines={1}>
+                  {projectsExpanded()
+                    ? uiText("showFewerProjects")
+                    : uiText("showAllProjects", { count: projects().length })}
+                </Label>
+                <Icon
+                  name={projectsExpanded() ? "down" : "right"}
+                  size={icon.sm}
+                  tone="muted"
+                />
+              </View>
+            </If>
           </View>
         </If>
-        <Each of={primarySections}>
-          {(item) => (
-            <If
-              when={props.collapsed}
-              else={
-                <NavItem
-                  item={item()}
-                  layout="desktop"
-                  compact
-                  selected={props.page === item()[0]}
-                  count={
-                    item()[0] === "tasks"
-                      ? taskAttention()
-                      : item()[0] === "requirements"
-                        ? requirementAttention()
-                        : 0
-                  }
-                  onPress={() => props.onNavigate(item()[0])}
-                />
-              }
-            >
-              <RailButton
-                label={text(item()[1])}
-                icon={item()[2]}
-                selected={props.page === item()[0]}
-                count={
-                  item()[0] === "tasks"
-                    ? taskAttention()
-                    : item()[0] === "requirements"
-                      ? requirementAttention()
-                      : 0
-                }
-                onPress={() => props.onNavigate(item()[0])}
-              />
-            </If>
-          )}
-        </Each>
-      </View>
-      <ChatList
-        layout="desktop"
-        collapsed={props.collapsed}
-        selected={props.selected}
-        onConversation={props.onConversation}
-        onCreate={props.onCreate}
-        onArchived={props.onArchived}
-      />
-      <If when={!props.collapsed}>
         <View
           style={{
             flexShrink: 0,
             borderTopWidth: 1,
             borderColor: c().border,
-            paddingVertical: space[4],
-            gap: space[2],
           }}
         >
           <View
@@ -392,9 +572,7 @@ export function DesktopSidebar(
             style={{
               ...row,
               height: space[32],
-              marginHorizontal: space[8],
-              paddingHorizontal: space[8],
-              borderRadius: radius.sm,
+              paddingHorizontal: space[12],
               gap: space[8],
               cursor: "pointer",
             }}
@@ -410,94 +588,34 @@ export function DesktopSidebar(
             </If>
           </View>
           <If when={opsExpanded()}>
-            <Each of={secondarySections}>
-              {(item) => (
+            <View style={{ paddingBottom: space[4] }}>
+              <Each of={secondarySections}>
+                {(item) => (
+                  <NavItem
+                    item={item()}
+                    layout="desktop"
+                    compact
+                    secondary
+                    selected={props.page === item()[0]}
+                    onPress={() => props.onNavigate(item()[0])}
+                  />
+                )}
+              </Each>
+              <If when={props.onDelegation && host.can("workbenchPolicy.get")}>
                 <NavItem
-                  item={item()}
+                  item={["settings", "delegation", "lock"]}
                   layout="desktop"
                   compact
                   secondary
-                  selected={props.page === item()[0]}
-                  onPress={() => props.onNavigate(item()[0])}
+                  selected={false}
+                  onPress={() => props.onDelegation?.()}
                 />
-              )}
-            </Each>
-            <If when={props.onDelegation && host.can("workbenchPolicy.get")}>
-              <NavItem
-                item={["settings", "delegation", "lock"]}
-                layout="desktop"
-                compact
-                secondary
-                selected={false}
-                onPress={() => props.onDelegation?.()}
-              />
-            </If>
+              </If>
+            </View>
           </If>
         </View>
-      </If>
-      <If
-        when={props.collapsed}
-        else={
-          <View
-            style={{
-              flexShrink: 0,
-              borderTopWidth: 1,
-              borderColor: c().border,
-              paddingVertical: space[8],
-            }}
-          >
-            <NavItem
-              item={["settings", "settings", "settings"]}
-              layout="desktop"
-              flush="top"
-              selected={props.page === "settings"}
-              onPress={() => props.onNavigate("settings")}
-            />
-          </View>
-        }
-      >
-        <View
-          style={{
-            paddingVertical: space[4],
-            gap: space[4],
-            alignItems: "center",
-            flexShrink: 0,
-            borderTopWidth: 1,
-            borderColor: c().border,
-          }}
-        >
-          <Each of={secondarySections}>
-            {(item) => (
-              <RailButton
-                label={text(item()[1])}
-                icon={item()[2]}
-                selected={props.page === item()[0]}
-                onPress={() => props.onNavigate(item()[0])}
-              />
-            )}
-          </Each>
-          <View
-            style={{
-              height: footerHeight,
-              width: "100%",
-              justifyContent: "center",
-              alignItems: "center",
-              borderTopWidth: 1,
-              borderColor: c().border,
-            }}
-          >
-            <RailButton
-              label={text("settings")}
-              icon="settings"
-              selected={props.page === "settings"}
-              onPress={() => props.onNavigate("settings")}
-            />
-          </View>
-        </View>
-      </If>
-      <If when={!props.collapsed}>
         <PaneHandle pane="sidebar" />
-      </If>
-    </View>
+      </View>
+    </If>
   );
 }

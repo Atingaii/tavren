@@ -2,7 +2,7 @@ import type { SettingsSection, useSettingsOverview } from "./overview";
 import { View } from "nsh";
 import { colors, grow, Icon, Label, row, SmoothScroll } from "../../components";
 import { StatusDot } from "../../components/status-dot";
-import { icon, space } from "../../components/tokens";
+import { border, icon, space, weight } from "../../components/tokens";
 
 import { useText } from "../../i18n";
 import { sections } from "./overview";
@@ -37,64 +37,72 @@ export function SettingsNavigation(props: {
               flexShrink: 0,
               borderRightWidth: 1,
               borderColor: c().border,
+              backgroundColor: c().surface,
             }
       }
       scrollbar={false}
     >
       <View
         style={{
-          padding: props.phone ? 0 : space[8],
-          gap: props.phone ? 0 : space[2],
+          paddingVertical: props.phone ? 0 : space[4],
+          gap: 0,
         }}
       >
         <Each of={sections}>
-          {(item) => (
-            <View
-              role="button"
-              accessibilityLabel={text(item()[2])}
-              onPress={() => props.onSelect(item()[0])}
-              hoverStyle={{ backgroundColor: c().selected }}
-              style={{
-                ...row,
-                height: props.phone ? phoneNavRow : navRow,
-                paddingHorizontal: props.phone ? space[16] : space[12],
-                gap: props.phone ? space[12] : space[8],
-                borderBottomWidth: props.phone ? 1 : 0,
-                borderColor: c().border,
-                backgroundColor:
-                  props.current === item()[0] ? c().selected : c().canvas,
-                cursor: "pointer",
-              }}
-            >
-              <Icon
-                name={item()[1]}
-                tone={
-                  !props.phone && props.current === item()[0] ? "ink" : "muted"
-                }
-              />
-              <Label
-                tone={
-                  props.phone || props.current === item()[0]
-                    ? "ink"
-                    : "mutedInk"
-                }
+          {(item) => {
+            const active = () => props.current === item()[0];
+            return (
+              <View
+                role="button"
+                accessibilityLabel={text(item()[2])}
+                onPress={() => props.onSelect(item()[0])}
+                hoverStyle={{ backgroundColor: c().selected }}
+                style={{
+                  ...row,
+                  height: props.phone ? phoneNavRow : navRow,
+                  paddingLeft: props.phone
+                    ? space[16]
+                    : active()
+                      ? space[12] - border.thick
+                      : space[12],
+                  paddingRight: props.phone ? space[16] : space[12],
+                  gap: props.phone ? space[12] : space[8],
+                  borderLeftWidth: !props.phone && active() ? border.thick : 0,
+                  borderLeftColor:
+                    !props.phone && active() ? c().blue : "transparent",
+                  borderBottomWidth: props.phone ? 1 : 0,
+                  borderColor: c().border,
+                  backgroundColor: active() ? c().selected : "transparent",
+                  cursor: "pointer",
+                }}
               >
-                {text(item()[2])}
-              </Label>
-              <If when={props.phone}>
-                <View style={{ flex: 1 }} />
-                <View style={{ ...row, gap: space[4] }}>
-                  <If when={props.summary(item()[0]).tone}>
-                    <StatusDot color={c()[props.summary(item()[0]).tone!]} />
-                  </If>
-                  <Label variant="small" tone={summaryTone(item()[0])}>
-                    {props.summary(item()[0]).text}
-                  </Label>
-                </View>
-                <Icon name="right" tone="muted" size={icon.md} />
-              </If>
-            </View>
-          )}
+                <Icon
+                  name={item()[1]}
+                  tone={!props.phone && active() ? "blue" : "muted"}
+                />
+                <Label
+                  weight={
+                    !props.phone && active() ? weight.strong : weight.regular
+                  }
+                  tone={props.phone || active() ? "ink" : "mutedInk"}
+                >
+                  {text(item()[2])}
+                </Label>
+                <If when={props.phone}>
+                  <View style={{ flex: 1 }} />
+                  <View style={{ ...row, gap: space[4] }}>
+                    <If when={props.summary(item()[0]).tone}>
+                      <StatusDot color={c()[props.summary(item()[0]).tone!]} />
+                    </If>
+                    <Label variant="small" tone={summaryTone(item()[0])}>
+                      {props.summary(item()[0]).text}
+                    </Label>
+                  </View>
+                  <Icon name="right" tone="muted" size={icon.md} />
+                </If>
+              </View>
+            );
+          }}
         </Each>
       </View>
     </SmoothScroll>

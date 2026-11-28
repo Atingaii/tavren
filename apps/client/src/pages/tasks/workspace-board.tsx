@@ -95,8 +95,11 @@ export function TaskWorkspaceBoard(props: {
                           ...row,
                           gap: tablet() ? space[4] : space[8],
                           height: headerHeight,
-                          paddingTop: space[8],
+                          paddingTop: space[4],
+                          paddingBottom: space[4],
                           paddingLeft: tablet() ? 0 : space[2],
+                          borderBottomWidth: 1,
+                          borderColor: c().border,
                           cursor: "pointer",
                         }
                   }
@@ -123,7 +126,7 @@ export function TaskWorkspaceBoard(props: {
                     }
                   >
                     <Label variant="small">{statusName(status())}</Label>
-                    <Label variant="small" tone="muted">
+                    <Label variant="caption" tone="muted" mono>
                       {column(status()).length}
                     </Label>
                   </If>

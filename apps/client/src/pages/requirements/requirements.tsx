@@ -21,11 +21,11 @@ import {
 } from "../../components";
 import { EmptyState } from "../../components/empty-state";
 import { pushed } from "../../components/motion";
-import { control, radius, sizes, space, weight } from "../../components/tokens";
+import { border, control, sizes, space, weight } from "../../components/tokens";
 import { uiText } from "../../i18n";
 import { follow, relativeTime, useHost } from "../../services/host";
 import { useLoadState } from "../../services/load-status";
-import { Badge, SearchField } from "../../ui";
+import { Badge, MonoChip, SearchField } from "../../ui";
 import { RequirementDetailPane } from "./detail";
 import { NewRequirementModal } from "./dialogs";
 import {
@@ -40,6 +40,8 @@ export function RequirementsWorkspace(props: {
   layout: Layout;
   requirementId: string;
   revision?: number;
+  projectId?: string;
+  onProjectChange?: (projectId: string) => void;
   onSelect: (id: string, revision?: number) => void;
   onOpenTask: (taskId: string) => void;
 }) {
@@ -60,7 +62,13 @@ export function RequirementsWorkspace(props: {
 
   const query = signal("");
   const statusFilter = signal<RequirementStatus | "">("");
-  const projectFilter = signal("");
+  const localProjectFilter = signal(props.projectId ?? "");
+  const projectFilter = () =>
+    props.onProjectChange ? (props.projectId ?? "") : localProjectFilter();
+  function setProjectFilter(next: string) {
+    localProjectFilter.set(next);
+    props.onProjectChange?.(next);
+  }
   const creating = signal(false);
 
   const projects = () => host.workspaceProjects();
@@ -76,11 +84,21 @@ export function RequirementsWorkspace(props: {
     }),
   );
 
-  // On wide screens, auto-select the first visible requirement when none is selected.
+  // On wide screens, keep selection aligned with visible filtered requirements.
   effect(() => {
-    if (phone() || props.requirementId || !supported()) return;
-    const first = filtered()[0];
+    if (phone() || !supported()) return;
+    const visible = filtered();
+    if (
+      props.requirementId &&
+      visible.some((item) => item.id === props.requirementId)
+    ) {
+      return;
+    }
+    const first = visible[0];
     if (first) props.onSelect(first.id);
+    else if (props.requirementId && all().length > 0 && projectFilter()) {
+      props.onSelect("");
+    }
   });
 
   const push = pushed();
@@ -103,7 +121,7 @@ export function RequirementsWorkspace(props: {
   function clearFilters() {
     query.set("");
     statusFilter.set("");
-    projectFilter.set("");
+    setProjectFilter("");
   }
 
   const canCreate = () => supported() && host.can("requirements.create");
@@ -135,8 +153,15 @@ export function RequirementsWorkspace(props: {
           <View
             style={
               phone()
-                ? { ...grow, display: listHidden() ? "none" : "flex" }
+                ? {
+                    ...grow,
+                    flexDirection: "column",
+                    alignItems: "stretch",
+                    display: listHidden() ? "none" : "flex",
+                  }
                 : {
+                    flexDirection: "column",
+                    alignItems: "stretch",
                     width:
                       props.layout === "desktop"
                         ? desktopListWidth
@@ -200,7 +225,7 @@ export function RequirementsWorkspace(props: {
                     <ActionItem
                       label={uiText("requirementAllProjects")}
                       checked={!projectFilter()}
-                      onSelect={() => projectFilter.set("")}
+                      onSelect={() => setProjectFilter("")}
                     />
                     <Each of={projects()} key={(project) => project.id}>
                       {(project) => (
@@ -208,7 +233,7 @@ export function RequirementsWorkspace(props: {
                           label={project().name}
                           detail={project().display}
                           checked={projectFilter() === project().id}
-                          onSelect={() => projectFilter.set(project().id)}
+                          onSelect={() => setProjectFilter(project().id)}
                         />
                       )}
                     </Each>
@@ -295,7 +320,10 @@ export function RequirementsWorkspace(props: {
               <SmoothScroll
                 style={grow}
                 scrollbar={false}
-                contentStyle={{ paddingVertical: space[8], gap: space[4] }}
+                contentStyle={{
+                  flexDirection: "column",
+                  alignItems: "stretch",
+                }}
               >
                 <Each of={filtered()} key={(item) => item.id}>
                   {(item) => (
@@ -391,7 +419,7 @@ export function RequirementsWorkspace(props: {
             onCreated={(created) => {
               creating.set(false);
               if (projectFilter() && projectFilter() !== created.projectId) {
-                projectFilter.set(created.projectId);
+                setProjectFilter(created.projectId);
               }
               openRequirement(created.id);
             }}
@@ -422,27 +450,31 @@ function RequirementRow(props: {
       focusVisibleStyle={focusRing(c(), "inset")}
       style={{
         gap: space[4],
-        marginHorizontal: space[8],
-        paddingVertical: space[12],
-        paddingHorizontal: space[12],
-        borderRadius: radius.md,
-        borderWidth: 1,
-        borderColor: props.selected ? c().blue : c().border,
-        backgroundColor: props.selected ? c().selected : c().canvas,
+        paddingVertical: space[8],
+        paddingLeft: props.selected ? space[12] - border.thick : space[12],
+        paddingRight: space[12],
+        borderLeftWidth: props.selected ? border.thick : 0,
+        borderLeftColor: props.selected ? c().blue : "transparent",
+        borderBottomWidth: 1,
+        borderBottomColor: c().border,
+        backgroundColor: props.selected ? c().selected : "transparent",
         cursor: "pointer",
       }}
     >
       <View style={{ ...row, gap: space[8] }}>
-        <Label variant="caption" tone="muted" mono>
+        <Label
+          variant="caption"
+          tone={props.selected ? "blue" : "muted"}
+          weight={props.selected ? weight.strong : weight.regular}
+          mono
+        >
           {uiText("requirementNumberTitle", { number: item().number })}
         </Label>
-        <Badge
-          label={uiText("requirementRevisionTag", {
+        <MonoChip
+          text={uiText("requirementRevisionTag", {
             version: item().currentRevision,
           })}
-          tone="blue"
-          variant="outline"
-          size="caption"
+          accent={props.selected}
         />
         <View style={{ flex: 1 }} />
         <Badge

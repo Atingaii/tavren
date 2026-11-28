@@ -331,6 +331,8 @@ export const chatMessages = {
   ],
   draftNeedsConfirming: ["Needs confirming", "待确认"],
   noModelsMatch: ["No matching models", "没有匹配的模型"],
+  modelPickerContext: ["{{count}} token context", "{{count}} token 上下文"],
+  modelPickerImages: ["Image input", "支持图片输入"],
   noModelsYet: ["No models yet", "还没有模型"],
   reviewTaskNumber: ["Task #{{number}}", "任务 #{{number}}"],
   reviewInboxChip: ["Inbox", "Inbox"],

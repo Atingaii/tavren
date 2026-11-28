@@ -32,6 +32,10 @@ const messages = {
   workbench: ["Tavren", "Tavren"],
   brandSubtitle: ["Engineering Workbench", "工程工作台"],
   workspaceSection: ["Workspace", "工作区"],
+  navigatorSessions: ["Sessions", "群组会话"],
+  navigatorProjects: ["Projects", "项目目录"],
+  commandSwitcher: ["Command switcher", "快速跳转"],
+  commandSwitcherShort: ["Jump…", "跳转…"],
   captainNoConversation: [
     "No conversation with Captain yet",
     "还没有和 Captain 对话",

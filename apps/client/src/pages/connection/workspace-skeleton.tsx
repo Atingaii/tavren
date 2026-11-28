@@ -396,23 +396,19 @@ export function WorkspaceSkeleton(props: {
         </If>
         <If when={phone()}>
           <View
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
             style={{
               ...row,
               marginTop: "auto",
               height: sizes.phoneNav,
               borderTopWidth: 1,
               borderColor: c().border,
+              pointerEvents: "none",
             }}
           >
             <Each of={phoneTabs}>
-              {(tab) => (
-                <PhoneTabItem
-                  tab={tab()}
-                  selected={false}
-                  count={0}
-                  onPress={() => {}}
-                />
-              )}
+              {(tab) => <PhoneTabItem tab={tab()} selected={false} count={0} />}
             </Each>
           </View>
         </If>

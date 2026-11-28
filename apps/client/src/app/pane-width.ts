@@ -9,7 +9,7 @@ import { sizes } from "../components/tokens";
 export type Pane = "sidebar" | "panel" | "task";
 
 export const paneLimits = {
-  sidebar: { min: 260, max: 420, fallback: sizes.sidebar },
+  sidebar: { min: 200, max: 420, fallback: sizes.sidebar },
   panel: { min: 320, max: 720, fallback: sizes.panel },
   task: { min: 240, max: 480, fallback: 280 },
 } as const;

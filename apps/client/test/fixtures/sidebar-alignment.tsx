@@ -7,8 +7,9 @@ import type {
 } from "@eta/client-contracts";
 import type { Page } from "../../src/navigation/routes";
 import { mount, signal, View } from "nsh";
-import { row } from "../../src/components";
+import { grow, row } from "../../src/components";
 import { DesktopSidebar } from "../../src/navigation/sidebar";
+import { DesktopWorkspaceBar } from "../../src/navigation/workspace-bar";
 import { createHost, Host } from "../../src/services/host";
 
 const now = Date.now();
@@ -187,18 +188,28 @@ function Fixture() {
 
   return (
     <Host.Provider value={host}>
-      <View style={{ ...row, flex: 1, alignItems: "stretch" }}>
-        <DesktopSidebar
+      <View style={grow}>
+        <DesktopWorkspaceBar
           page={page()}
-          onNavigate={page.set}
-          selected={page() === "chat" ? selected() : ""}
-          onConversation={selected.set}
-          onCreate={() => {}}
-          onArchived={() => {}}
+          settingsOpen={page() === "settings"}
           collapsed={collapsed()}
-          onToggle={() => collapsed.set(!collapsed())}
+          onNavigate={page.set}
+          onToggleSidebar={() => collapsed.set(!collapsed())}
+          onOpenSwitcher={() => {}}
         />
-        <View style={{ flex: 1 }} />
+        <View style={{ ...row, ...grow, alignItems: "stretch" }}>
+          <DesktopSidebar
+            page={page()}
+            onNavigate={page.set}
+            selected={page() === "chat" ? selected() : ""}
+            onConversation={selected.set}
+            onCreate={() => {}}
+            onArchived={() => {}}
+            collapsed={collapsed()}
+            onToggle={() => collapsed.set(!collapsed())}
+          />
+          <View style={{ flex: 1 }} />
+        </View>
       </View>
     </Host.Provider>
   );

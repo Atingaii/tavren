@@ -5,7 +5,7 @@ const fixture = "./fixtures/sidebar-alignment.tsx";
 
 const rightEdge = (box: { x: number; width: number }) => box.x + box.width;
 
-test("desktop sidebar aligns every trailing control and compact section nav icon onto the 16px guides", async () => {
+test("desktop workspace strip and narrower navigator align cleanly without duplicating primary tabs", async () => {
   const app = await open(fixture, {
     width: 1440,
     height: 900,
@@ -14,96 +14,62 @@ test("desktop sidebar aligns every trailing control and compact section nav icon
   await app.waitFor("text:Tavren");
   await app.waitFor("text:Design review");
 
+  const bar = app.layout("id:desktop-workspace-bar")!;
+  expect(bar).not.toBeNull();
+  expect(bar.height).toBe(sizes.workspaceBar);
+
+  // Top workspace strip owns the 4 discrete workspace tabs, command switcher, and Settings — zero duplicates in sidebar.
+  expect(app.count("id:workspace-tab-captain")).toBe(1);
+  expect(app.count("id:workspace-tab-requirements")).toBe(1);
+  expect(app.count("id:workspace-tab-tasks")).toBe(1);
+  expect(app.count("id:workspace-tab-knowledge")).toBe(1);
+  expect(app.shows("id:command-switcher-trigger")).toBe(true);
+  expect(app.count("label:Captain")).toBe(1);
+  expect(app.count("label:Requirements")).toBe(1);
+  expect(app.count("label:Tasks")).toBe(1);
+  expect(app.count("label:Knowledge")).toBe(1);
+  expect(app.count("label:Settings")).toBe(1);
+
   const sidebar = app.layout("id:desktop-sidebar")!;
   expect(sidebar).not.toBeNull();
   expect(sidebar.width).toBe(sizes.sidebar);
+  expect(sidebar.y).toBe(bar.y + bar.height);
 
   const innerRight = sidebar.x + sidebar.width - border.hair;
-  const rightGuide = innerRight - space[16];
-  const leftGuide = sidebar.x + space[16];
+  const rightGuide = innerRight - space[12];
+  const leftGuide = sidebar.x + space[12];
 
-  const collapseIcon = app.layout("id:sidebar-collapse-icon")!;
-  const captainStatus = app.layout("text:Idle")!;
-  const tasksBadge = app.layout("label:Tasks >> text:1")!;
-  const newGroupIcon = app.layout("id:sidebar-new-group-icon")!;
+  const groupsCaption = app.layout("text:Groups") ?? app.layout("text:GROUPS")!;
   const groupTimeNow = app.layout("text:now")!;
   const groupTimeMinutes = app.layout("text:29m")!;
-
-  const trailingBoxes = [
-    collapseIcon,
-    captainStatus,
-    tasksBadge,
-    newGroupIcon,
-    groupTimeNow,
-    groupTimeMinutes,
-  ];
-  for (const box of trailingBoxes) {
-    expect(box).not.toBeNull();
-    expect(Math.abs(rightEdge(box) - rightGuide)).toBeLessThanOrEqual(1);
-  }
-  expect(collapseIcon.width).toBe(icon.md);
-  expect(newGroupIcon.width).toBe(icon.sm);
-
-  const rightEdges = trailingBoxes.map(rightEdge);
-  expect(Math.max(...rightEdges) - Math.min(...rightEdges)).toBeLessThanOrEqual(
-    1,
-  );
-
-  // Full hit targets stay intact and clear of the sidebar border / PaneHandle grip.
-  const collapseButton = app.layout("label:Collapse sidebar")!;
   const newGroupButton = app.layout("label:New group")!;
-  expect(collapseButton.width).toBe(control.md);
-  expect(collapseButton.height).toBe(control.md);
+  const collapseIcon = app.layout("id:sidebar-collapse-icon")!;
+
+  expect(collapseIcon.width).toBe(icon.md);
   expect(newGroupButton.width).toBe(control.sm);
   expect(newGroupButton.height).toBe(control.sm);
-  expect(innerRight - rightEdge(collapseButton)).toBeGreaterThanOrEqual(8);
-  expect(innerRight - rightEdge(newGroupButton)).toBeGreaterThanOrEqual(8);
+  expect(Math.abs(groupsCaption.x - leftGuide)).toBeLessThanOrEqual(1);
+  expect(Math.abs(rightEdge(groupTimeNow) - rightGuide)).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(rightEdge(groupTimeMinutes) - rightGuide),
+  ).toBeLessThanOrEqual(1);
 
-  // Left edge alignment across Tavren brand mark, Workspace caption, primary section icons, Groups heading, project name, and Settings.
-  const brandMark = app.layout("id:sidebar-brand-mark")!;
-  const workspaceCaption =
-    app.layout("text:Workspace") ?? app.layout("text:WORKSPACE")!;
-  const requirementsIcon = app.layout("id:sidebar-nav-icon-requirements")!;
-  const tasksIcon = app.layout("id:sidebar-nav-icon-tasks")!;
-  const knowledgeIcon = app.layout("id:sidebar-nav-icon-knowledge")!;
-  const groupsCaption = app.layout("text:Groups") ?? app.layout("text:GROUPS")!;
-  const projectLabel = app.layout("text:eta >> nth=0")!;
-  const settingsIcon = app.layout("id:sidebar-nav-icon-settings")!;
+  // Projects section lists the workspace project inside the narrower navigator.
+  expect(app.shows("id:sidebar-projects")).toBe(true);
 
-  for (const box of [
-    brandMark,
-    workspaceCaption,
-    requirementsIcon,
-    tasksIcon,
-    knowledgeIcon,
-    groupsCaption,
-    projectLabel,
-    settingsIcon,
-  ]) {
-    expect(box).not.toBeNull();
-    expect(Math.abs(box.x - leftGuide)).toBeLessThanOrEqual(1);
-  }
-
-  // Collapsed mode keeps the expand button centered inside the 64px rail.
+  // Collapsing the navigator hides desktop-sidebar while keeping workspace tabs and Expand sidebar accessible in the top bar.
   await app.press("label:Collapse sidebar");
   await app.waitFor("label:Expand sidebar");
-  const collapsedSidebar = app.layout("id:desktop-sidebar")!;
-  const expandButton = app.layout("label:Expand sidebar")!;
-  expect(collapsedSidebar.width).toBe(sizes.rail);
-  const railCenter =
-    collapsedSidebar.x + (collapsedSidebar.width - border.hair) / 2;
-  const expandCenter = expandButton.x + expandButton.width / 2;
-  expect(Math.abs(expandCenter - railCenter)).toBeLessThanOrEqual(1);
+  expect(app.shows("id:desktop-sidebar")).toBe(false);
+  expect(app.shows("id:desktop-workspace-bar")).toBe(true);
+  expect(app.shows("id:workspace-tab-captain")).toBe(true);
 
-  // Expanding again restores the aligned right column.
   await app.press("label:Expand sidebar");
-  await app.waitFor("id:sidebar-collapse-icon");
-  expect(
-    Math.abs(rightEdge(app.layout("id:sidebar-collapse-icon")!) - rightGuide),
-  ).toBeLessThanOrEqual(1);
+  await app.waitFor("id:desktop-sidebar");
+  expect(app.layout("id:desktop-sidebar")!.width).toBe(sizes.sidebar);
 });
 
-test("desktop sidebar keeps trailing controls aligned in zh-CN locale", async () => {
+test("desktop workspace strip and navigator align cleanly in zh-CN locale", async () => {
   const app = await open(fixture, {
     width: 1440,
     height: 900,
@@ -113,33 +79,22 @@ test("desktop sidebar keeps trailing controls aligned in zh-CN locale", async ()
   await app.waitFor("text:Design review");
 
   const sidebar = app.layout("id:desktop-sidebar")!;
-  const rightGuide = sidebar.x + sidebar.width - border.hair - space[16];
-  const leftGuide = sidebar.x + space[16];
+  const rightGuide = sidebar.x + sidebar.width - border.hair - space[12];
+  const leftGuide = sidebar.x + space[12];
 
-  const trailingBoxes = [
-    app.layout("id:sidebar-collapse-icon")!,
-    app.layout("text:空闲")!,
-    app.layout("label:任务 >> text:1")!,
-    app.layout("id:sidebar-new-group-icon")!,
-    app.layout("text:刚刚")!,
-    app.layout("text:29 分钟")!,
-  ];
+  expect(app.shows("id:workspace-tab-captain")).toBe(true);
+  expect(app.shows("id:workspace-tab-requirements")).toBe(true);
+  expect(app.shows("id:workspace-tab-tasks")).toBe(true);
+  expect(app.shows("id:workspace-tab-knowledge")).toBe(true);
+  expect(app.shows("label:快速跳转")).toBe(true);
 
-  for (const box of trailingBoxes) {
-    expect(box).not.toBeNull();
-    expect(Math.abs(rightEdge(box) - rightGuide)).toBeLessThanOrEqual(1);
-  }
+  const groupsCaption = app.layout("text:群组")!;
+  const groupTimeNow = app.layout("text:刚刚")!;
+  const groupTimeMinutes = app.layout("text:29 分钟")!;
 
-  for (const box of [
-    app.layout("id:sidebar-brand-mark")!,
-    app.layout("text:工作区")!,
-    app.layout("id:sidebar-nav-icon-requirements")!,
-    app.layout("id:sidebar-nav-icon-tasks")!,
-    app.layout("id:sidebar-nav-icon-knowledge")!,
-    app.layout("text:群组")!,
-    app.layout("id:sidebar-nav-icon-settings")!,
-  ]) {
-    expect(box).not.toBeNull();
-    expect(Math.abs(box.x - leftGuide)).toBeLessThanOrEqual(1);
-  }
+  expect(Math.abs(groupsCaption.x - leftGuide)).toBeLessThanOrEqual(1);
+  expect(Math.abs(rightEdge(groupTimeNow) - rightGuide)).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(rightEdge(groupTimeMinutes) - rightGuide),
+  ).toBeLessThanOrEqual(1);
 });

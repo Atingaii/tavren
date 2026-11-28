@@ -1,10 +1,24 @@
 /** The HTTP side of the host: the built web, `/up` and `/version`. */
 import { connect as dial } from "node:net";
 import { join } from "node:path";
+import { brotliCompressSync, gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { embedResources, resource, resourceNames } from "../src/resources";
 import { connect } from "./support/client";
 import { fakeWeb, testHost } from "./support/host";
+
+const SCRIPT_PATH = "assets/app-abc123.js";
+
+async function writeCompressedWeb(dir: string): Promise<void> {
+  const script = join(dir, SCRIPT_PATH);
+  const page = join(dir, "index.html");
+  const scriptBytes = await Bun.file(script).bytes();
+  await Promise.all([
+    Bun.write(`${script}.br`, brotliCompressSync(scriptBytes)),
+    Bun.write(`${script}.gz`, gzipSync(scriptBytes)),
+    Bun.write(`${page}.br`, brotliCompressSync(await Bun.file(page).bytes())),
+  ]);
+}
 
 describe("serving the web", () => {
   it("serves index.html at the root and for client routes, without caching it", async () => {
@@ -146,8 +160,8 @@ describe("the page a compiled host carries", () => {
   });
 
   /** A page embedded the way a compiled host has it: nothing is called what it was. */
-  async function carried(): Promise<void> {
-    const dir = await fakeWeb();
+  async function carried(compressedDir?: string): Promise<void> {
+    const dir = compressedDir ?? (await fakeWeb());
     const migrations = Object.fromEntries(
       resourceNames("migrations").map((name) => [name, resource(name)]),
     );
@@ -155,9 +169,16 @@ describe("the page a compiled host carries", () => {
       files: {
         ...migrations,
         "web/index.html": join(dir, "index.html"),
-        "web/assets/app-abc123.js": join(dir, "assets", "app-abc123.js"),
+        [`web/${SCRIPT_PATH}`]: join(dir, SCRIPT_PATH),
         "web/sw.js": join(dir, "sw.js"),
         "web/BUILD": join(dir, "BUILD"),
+        ...(compressedDir !== undefined
+          ? {
+              [`web/${SCRIPT_PATH}.br`]: join(dir, `${SCRIPT_PATH}.br`),
+              [`web/${SCRIPT_PATH}.gz`]: join(dir, `${SCRIPT_PATH}.gz`),
+              "web/index.html.br": join(dir, "index.html.br"),
+            }
+          : {}),
       },
       digests: {},
     });
@@ -209,4 +230,52 @@ describe("the page a compiled host carries", () => {
     const response = await fetch(`http://127.0.0.1:${host.port}/version`);
     expect(await response.text()).toBe("from-the-directory");
   });
+
+  it.each(["directory", "embedded"] as const)(
+    "negotiates compression and preserves response metadata for %s files",
+    async (mode) => {
+      const dir = await fakeWeb();
+      await writeCompressedWeb(dir);
+      if (mode === "embedded") await carried(dir);
+      const host = await testHost(mode === "directory" ? { webDir: dir } : {});
+      const url = `http://127.0.0.1:${host.port}`;
+      const get = (path: string, encoding: string, method = "GET") =>
+        fetch(`${url}/${path}`, {
+          headers: { "accept-encoding": encoding },
+          method,
+        });
+
+      for (const [accepted, expected] of [
+        ["gzip, br", "br"],
+        ["br;q=0.3, gzip;q=0.8", "gzip"],
+        ["br;q=0, *;q=0.5", "gzip"],
+        ["br;q=0, gzip;q=0", null],
+        ["br;q=0.5, identity;q=1", null],
+      ] as const) {
+        const response = await get(SCRIPT_PATH, accepted);
+        expect(response.status).toBe(200);
+        expect(response.headers.get("content-encoding")).toBe(expected);
+        expect(response.headers.get("content-type")).toContain("javascript");
+        expect(response.headers.get("cache-control")).toContain("immutable");
+        expect(response.headers.get("vary")).toBe("Accept-Encoding");
+        expect(await response.text()).toBe("console.log(1)");
+      }
+      expect((await get(SCRIPT_PATH, "*;q=0")).status).toBe(406);
+
+      const head = await get(SCRIPT_PATH, "br", "HEAD");
+      expect(head.headers.get("content-encoding")).toBe("br");
+      expect(await head.text()).toBe("");
+
+      const page = await get("workspace/tasks/12", "br;q=0.5, gzip");
+      expect(page.headers.get("content-encoding")).toBe("br");
+      expect(page.headers.get("content-type")).toContain("text/html");
+      expect(page.headers.get("cache-control")).toBe("no-cache");
+      expect(await page.text()).toContain("<title>eta</title>");
+
+      for (const path of ["up", "version"])
+        expect(
+          (await get(path, "br, gzip")).headers.has("content-encoding"),
+        ).toBe(false);
+    },
+  );
 });

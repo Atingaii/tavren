@@ -108,7 +108,7 @@ export function BoardCard(props: {
               left: 3,
               right: 0,
               bottom: 0,
-              borderRadius: radius.md,
+              borderRadius: radius.sm,
               borderWidth: 1,
               borderColor: c().strong,
               backgroundColor: c().canvas,
@@ -125,23 +125,32 @@ export function BoardCard(props: {
           hoverStyle={{ borderColor: c().strong }}
           activeStyle={{ borderColor: c().strong }}
           style={{
-            paddingVertical: space[12],
+            paddingVertical: space[8],
             paddingHorizontal: space[12],
             gap: tablet()
               ? isParent() || cancelled()
                 ? space[4]
                 : space[2]
               : space[4],
-            borderRadius: radius.md,
+            borderRadius: radius.sm,
             borderWidth: 1,
-            borderLeftWidth: props.task.status === "blocked" ? border.thick : 1,
+            borderLeftWidth:
+              props.task.status === "blocked" ||
+              props.task.status === "in_review" ||
+              props.task.status === "in_progress"
+                ? border.thick
+                : 1,
             borderColor: stacked() ? c().strong : c().border,
             borderLeftColor:
               props.task.status === "blocked"
                 ? c().red
-                : stacked()
-                  ? c().strong
-                  : c().border,
+                : props.task.status === "in_review"
+                  ? c().warning
+                  : props.task.status === "in_progress"
+                    ? c().blue
+                    : stacked()
+                      ? c().strong
+                      : c().border,
             backgroundColor: c().canvas,
             cursor: props.draggable ? "grab" : "pointer",
             opacity: props.drag.active() === props.task.id ? opacity.muted : 1,
@@ -168,7 +177,7 @@ export function BoardCard(props: {
             <If
               when={isParent()}
               else={
-                <Label variant="small" tone="muted">
+                <Label variant="small" tone="muted" mono>
                   {`#${props.task.number}`}
                 </Label>
               }
@@ -222,8 +231,8 @@ export function BoardCard(props: {
                     tone="warning"
                     style={{
                       backgroundColor: c().warningFill,
-                      paddingHorizontal: space[8],
-                      borderRadius: radius.full,
+                      paddingHorizontal: space[4],
+                      borderRadius: radius.sm,
                     }}
                   >
                     {uiText("forYouToCheck")}
@@ -244,7 +253,7 @@ export function BoardCard(props: {
                       style={{
                         width: dotSize,
                         height: dotSize,
-                        borderRadius: radius.full,
+                        borderRadius: radius.sm,
                         backgroundColor: c().blue,
                       }}
                     />
@@ -295,7 +304,7 @@ export function BoardCard(props: {
                       width: dotSize,
                       height: dotSize,
                       marginTop: space[4],
-                      borderRadius: radius.full,
+                      borderRadius: radius.sm,
                       backgroundColor: c().blue,
                     }}
                   />
