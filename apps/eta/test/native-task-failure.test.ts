@@ -3,7 +3,7 @@ import type { World } from "./support/world";
 import { createRuntimeRegistry, RuntimeFailureError } from "@botiverse/oar";
 import { scriptedRuntime } from "@botiverse/oar/testing";
 import { createOarRuntimes } from "@eta/runtime-oar";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { until } from "./support/client";
 import { tempDir } from "./support/host";
 import { world } from "./support/world";
@@ -38,14 +38,16 @@ const invalidRequest: FailedTurn = {
 function failingAgy(
   failure: FailedTurn,
   opens: (string | undefined)[],
-  failAtOpen = false,
+  failAtOpen: boolean | Error = false,
 ) {
   const runtime = scriptedRuntime({ id: "antigravity", turn: () => undefined });
   const agent: Runtime = {
     ...runtime,
     session: async (installation, options, context) => {
       opens.push(options.resume);
-      if (failAtOpen)
+      if (failAtOpen instanceof Error && options.resume !== undefined)
+        throw failAtOpen;
+      if (failAtOpen === true)
         throw new RuntimeFailureError(failure.failure, failure.reason, {
           ...(failure.status === undefined ? {} : { status: failure.status }),
         });
@@ -87,6 +89,25 @@ const runsOf = (w: World, taskId: string) =>
   w.host.product.board.detail(taskId)!.runs;
 
 describe("native task failures", () => {
+  it.each([
+    ["ENOENT", "configuration_missing"],
+    ["EACCES", "permission"],
+  ])(
+    "records %s opening a task session without retrying",
+    async (code, errorCode) => {
+      const w = await world({ routines: { timer: false } });
+      vi.spyOn(w.host.product.engine, "openRunSession").mockRejectedValueOnce(
+        Object.assign(new Error("Could not open the task session"), { code }),
+      );
+      const made = await task(w, "Review invoices");
+      const runs = () => runsOf(w, made.id);
+      await until(() => runs()[0]?.status === "failed");
+      expect(runs()[0]).toMatchObject({ errorCode, retryable: false });
+      w.host.product.captainSupervisor.tick();
+      expect(runs()).toHaveLength(1);
+    },
+  );
+
   it.each([
     [auth, "auth", true],
     [auth, "auth", false],
@@ -163,6 +184,52 @@ describe("native task failures", () => {
     });
     expect(opens[1]).toBeTruthy();
     expect(after()).toHaveLength(2);
+  });
+
+  it("keeps the Agy thread when resuming times out before the prompt", async () => {
+    const opens: (string | undefined)[] = [];
+    const message = "ACP request session/resume timed out after 30000ms";
+    const options = {
+      dataDir: await tempDir(),
+      runtimes: failingAgy(quota, opens, new Error(message)),
+      routines: { timer: false },
+    };
+    const first = await world(options);
+    const made = await task(first, "Resume Agy after the quota resets");
+    await until(() => runsOf(first, made.id)[0]?.status === "failed");
+    const original = runsOf(first, made.id)[0]!;
+    first.client.close();
+    await first.host.close();
+
+    const restarted = await world(options);
+    const runs = () => runsOf(restarted, made.id);
+    restarted.host.product.board.comment(made.id, "Continue the review.", {
+      kind: "user",
+      agentId: null,
+    });
+    await until(() => runs()[1]?.status === "failed");
+    expect(runs()[1]).toMatchObject({
+      sessionId: original.sessionId,
+      continuesRunId: original.id,
+      errorCode: "network",
+      retryable: true,
+      error: message,
+    });
+    // A prior Host recorded the same ACP error as plain text.
+    restarted.host.db
+      .query(
+        "UPDATE task_run SET error_code = NULL, retryable = NULL WHERE id = ?",
+      )
+      .run(runs()[1]!.id);
+    restarted.host.product.captainSupervisor.tick();
+    await until(() => runs()[2]?.status === "failed");
+    expect(runs()[2]).toMatchObject({
+      sessionId: original.sessionId,
+      continuesRunId: runs()[1]!.id,
+      errorCode: "network",
+    });
+    expect(opens[1]).toBeTruthy();
+    expect(opens).toEqual([undefined, opens[1], opens[1]]);
   });
 
   it.each([

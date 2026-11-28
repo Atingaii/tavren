@@ -76,7 +76,7 @@ import {
   HostTools,
   NO_RUN,
 } from "@eta/runtime-kit";
-import { nativeRunFailure } from "./failure";
+import { legacyNativeRunFailure, nativeRunFailure } from "./failure";
 import { HostCalls } from "./host-calls";
 import { effortFor, listedEfforts } from "./models";
 import { Translator } from "./translate";
@@ -413,16 +413,19 @@ export class OarDelegate implements RunDelegate {
         ]);
       }
     } catch (error) {
-      if (!(error instanceof RuntimeFailureError) || context.signal.aborted)
-        throw error;
+      if (!(error instanceof Error) || context.signal.aborted) throw error;
+      const runtime = this.#options.runtime;
+      const model = this.#settings(context.config()).model;
+      const failure =
+        error instanceof RuntimeFailureError
+          ? nativeRunFailure(error, runtime, model)
+          : legacyNativeRunFailure(error.message, runtime, model);
+      if (failure === undefined) throw error;
       return {
         status: "failed",
-        error: error.reason,
-        failure: nativeRunFailure(
-          error,
-          this.#options.runtime,
-          this.#settings(context.config()).model,
-        ),
+        error:
+          error instanceof RuntimeFailureError ? error.reason : error.message,
+        failure,
       };
     } finally {
       this.#run = undefined;

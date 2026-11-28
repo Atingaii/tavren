@@ -1596,15 +1596,13 @@ export class TaskRunner implements TaskRuns {
         error: lost
           ? `The link to ${machine.name} failed while this run was working, so what it did there is unknown. Nothing was run again. (${error.message})`
           : messageOf(error),
-        ...(lost
+        failure: lost
           ? {
-              failure: {
-                code: "unknown_outcome",
-                attempt: 1,
-                retryable: false,
-              },
+              code: "unknown_outcome",
+              attempt: 1,
+              retryable: false,
             }
-          : failureFromThrown(error)),
+          : failureFromThrown(error),
       };
     }
     live.settling = true;

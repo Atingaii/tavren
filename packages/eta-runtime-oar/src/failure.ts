@@ -47,17 +47,32 @@ export function nativeRunFailure(
   };
 }
 
-/** Older task runs stored only the native adapter's tagged text. */
+/** Native handshakes and older task runs can supply only the adapter's error text. */
 export function legacyNativeRunFailure(
   error: string | undefined,
+  provider?: string,
+  modelId?: string,
 ): RunFailure | undefined {
   if (error === undefined) return undefined;
+  // These two requests attach to an existing session before any task input is sent.
+  if (
+    /^ACP request session\/(?:resume|load) timed out after \d+ms$/u.test(error)
+  )
+    return nativeRunFailure(
+      { failure: "unknown", reason: error },
+      provider,
+      modelId,
+    );
   const separator = error.indexOf(":");
   if (separator <= 0) return undefined;
   const kind = error.slice(0, separator);
   if (!Object.hasOwn(codes, kind)) return undefined;
-  return nativeRunFailure({
-    failure: kind as FailureClass,
-    reason: error.slice(separator + 1).trim(),
-  });
+  return nativeRunFailure(
+    {
+      failure: kind as FailureClass,
+      reason: error.slice(separator + 1).trim(),
+    },
+    provider,
+    modelId,
+  );
 }
