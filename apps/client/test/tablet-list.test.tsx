@@ -67,8 +67,14 @@ test("desktop keeps its own sidebar toggle and has no list button of its own", a
   expect(app.count(unfold)).toBe(1);
   expect(app.shows(fold)).toBe(false);
   expect(app.shows("id:desktop-sidebar")).toBe(false);
-  // The expand button stays anchored at the leading edge of the top workspace strip beside Captain.
-  expect(app.layout(unfold)!.x).toBeLessThan(app.layout("label:Captain")!.x);
+  // The toolbar toggle and the independent Captain destination both survive closing the tree.
+  const toolbar = app.layout("id:desktop-workspace-bar")!;
+  const expand = app.layout(unfold)!;
+  const captain = app.layout("id:workspace-tab-captain")!;
+  expect(expand.y + expand.height).toBeLessThanOrEqual(
+    toolbar.y + toolbar.height,
+  );
+  expect(captain.y).toBeGreaterThanOrEqual(toolbar.y + toolbar.height);
   await app.press(unfold);
   expect(app.shows("id:desktop-sidebar")).toBe(true);
 });
