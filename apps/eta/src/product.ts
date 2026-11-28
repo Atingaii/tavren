@@ -25,6 +25,7 @@ import type {
   WireService,
 } from "@eta/server";
 import type { Database } from "bun:sqlite";
+import type { AgentCreateDeps } from "./agents/create";
 import type { SiteLimits } from "./artifacts/files";
 import type { DaemonBuilds } from "./machines/builds";
 import type { MachineLink } from "./machines/hub";
@@ -41,6 +42,7 @@ import { parseModelId, peerAddressOf, redactionMiddleware } from "@eta/server";
 import { shellQuote } from "@eta/ssh";
 import { acpPlugin } from "./acp/plugin";
 import { AcpService } from "./acp/service";
+import { ensureNativeWorker, isNativeWorkerRuntime } from "./agents/create";
 import { deleteAgent } from "./agents/delete";
 import { agentsPlugin } from "./agents/plugin";
 import { AgentStore } from "./agents/store";
@@ -91,7 +93,10 @@ import { IntegrationInbox } from "./integrations/inbound";
 import { integrationsPlugin } from "./integrations/plugin";
 import { integrationRoutes } from "./integrations/routes";
 import { KnowledgeGitMirror } from "./knowledge/git-mirror";
-import { createModelDreamingProcessor } from "./knowledge/model";
+import {
+  createModelDreamingProcessor,
+  dreamingModels,
+} from "./knowledge/model";
 import { knowledgePlugin } from "./knowledge/plugin";
 import { requirementEvidenceFor } from "./knowledge/requirement-evidence";
 import { DreamingScheduler } from "./knowledge/scheduler";
@@ -286,6 +291,9 @@ export function createProduct(options: {
   web?: Omit<WebOptions, "warn"> | undefined;
   /** The external runtimes the primary machine has, with their models, for the agent editor. */
   runtimes?: ((fresh: boolean) => Promise<AgentRuntimeInfo[]>) | undefined;
+  nativeRuntime?: ConstructorParameters<
+    typeof CaptainService
+  >[0]["nativeRuntime"];
   /** A runtime's sign-in and plan usage on the primary; undefined for one it does not have. */
   runtimeAccount?:
     | ((runtime: string) => Promise<AgentRuntimeAccount | undefined>)
@@ -393,6 +401,7 @@ export function createProduct(options: {
   // Routines are Captain's: a run is a new Captain session, and with Captain off nothing runs.
   // Captain and the engine are made further down; they are read from here when a run needs them.
   const made: { captain?: CaptainService; engine?: Engine } = {};
+  let closing = false;
   const routineStatus = (): RoutinesStatus => {
     const identity = captainOn ? made.captain?.identity() : undefined;
     if (identity === undefined)
@@ -414,6 +423,7 @@ export function createProduct(options: {
     captain: {
       status: routineStatus,
       model: () => made.captain?.identity()?.model ?? undefined,
+      runtime: () => made.captain?.identity()?.runtime,
       is: (agentId) =>
         agentId !== undefined && made.captain?.identity()?.agentId === agentId,
       open: async (input) => {
@@ -581,17 +591,6 @@ export function createProduct(options: {
         warn,
       }),
   });
-  const runtimeListOn = async (link: MachineLink, fresh: boolean) => {
-    const { runtimes } = await link.daemon(
-      "runtimes",
-      { fresh },
-      { timeoutMs: 60_000 },
-    );
-    return runtimes;
-  };
-  // The daemon's catalog shares this probe with the UI and holds its results locally.
-  // A machine already serves tasks when this starts, even if a runtime probe fails.
-  hub.onReady((link) => void runtimeListOn(link, false).catch(() => undefined));
   const onMachine = new MachinePlaces({
     hub,
     ...(options.places === undefined ? {} : { local: options.places }),
@@ -694,6 +693,70 @@ export function createProduct(options: {
     warn,
   });
   const captainStore = new CaptainStore(db);
+  const workerDeps: AgentCreateDeps = {
+    dataDir,
+    db,
+    agents,
+    machines,
+    projects,
+    plugins,
+    capturePrompt: (input) => {
+      captainStore.appendPromptVersion({
+        subjectId: input.agentId,
+        kind: input.kind,
+        content: input.content,
+        actorAgentId: input.actorAgentId,
+      });
+    },
+  };
+  async function registerNativeWorkers(
+    machineId: string,
+    runtimes: AgentRuntimeInfo[],
+  ): Promise<void> {
+    let created = false;
+    for (const entry of runtimes) {
+      // Older daemons can report an installed CLI as available before it lists any models.
+      if (
+        entry.status !== "available" ||
+        entry.models.length === 0 ||
+        !isNativeWorkerRuntime(entry.id)
+      )
+        continue;
+      try {
+        if (await ensureNativeWorker(workerDeps, machineId, entry.id))
+          created = true;
+      } catch (error) {
+        warn(`Failed to register ${entry.id} worker on ${machineId}: ${error}`);
+      }
+    }
+    if (created) changed();
+  }
+  async function observePrimaryRuntimes(
+    runtimes: AgentRuntimeInfo[],
+  ): Promise<void> {
+    if (closing) return;
+    if (captainOn) made.captain?.bindDetectedNativeRuntime(runtimes);
+    const primary = machines.primary();
+    if (primary !== undefined)
+      await registerNativeWorkers(primary.id, runtimes);
+  }
+  async function primaryRuntimes(fresh: boolean): Promise<AgentRuntimeInfo[]> {
+    const runtimes = (await options.runtimes?.(fresh)) ?? [];
+    await observePrimaryRuntimes(runtimes);
+    return runtimes;
+  }
+  async function runtimeListOn(link: MachineLink, fresh: boolean) {
+    const { runtimes } = await link.daemon(
+      "runtimes",
+      { fresh },
+      { timeoutMs: 60_000 },
+    );
+    if (!closing && hub.link(link.machineId) === link)
+      await registerNativeWorkers(link.machineId, runtimes);
+    return runtimes;
+  }
+  // Already connected machines work even if the optional worker discovery fails.
+  hub.onReady((link) => void runtimeListOn(link, false).catch(() => undefined));
   const captainAudit = new CaptainAudit(dataDir);
   const captainMemory = new CaptainMemory({
     db,
@@ -831,7 +894,13 @@ export function createProduct(options: {
         `[eta] could not fill in the usage of earlier task runs: ${String(error)}`,
       ),
     );
+  const dreamModels = dreamingModels(
+    new SettingStore(db),
+    () => made.captain?.identity(),
+    () => running?.models,
+  );
   const captain = new CaptainService({
+    rememberHostedModel: dreamModels.rememberHosted,
     dataDir,
     db,
     home: options.home ?? homedir(),
@@ -839,6 +908,9 @@ export function createProduct(options: {
     audit: captainAudit,
     agents,
     machines,
+    ...(options.nativeRuntime === undefined
+      ? {}
+      : { nativeRuntime: options.nativeRuntime }),
     plugins,
     projects,
     requirements,
@@ -989,7 +1061,7 @@ export function createProduct(options: {
     knowledge,
     ...createModelDreamingProcessor({
       models: () => running?.models,
-      model: () => captain.identity()?.model ?? undefined,
+      model: dreamModels.current,
     }),
     now,
     warn,
@@ -1237,6 +1309,7 @@ export function createProduct(options: {
     setPrivateNetwork: (privateNetwork) =>
       web?.setPrivateNetwork(privateNetwork),
     close: async () => {
+      closing = true;
       // The runs stop first: they work through the links and the session host.
       archiver.stop();
       draftExpirer.stop();
@@ -1344,7 +1417,8 @@ export function createProduct(options: {
             runner: taskRunner,
             plugins,
             changed,
-            runtimes: options.runtimes,
+            runtimes:
+              options.runtimes === undefined ? undefined : primaryRuntimes,
             modelLevels: (model) => {
               const { provider, modelId } = parseModelId(model);
               const found = server.models.getModel(provider, modelId);
@@ -1371,14 +1445,7 @@ export function createProduct(options: {
                 { timeoutMs: 70_000 },
               );
             },
-            capturePrompt: (input) => {
-              captainStore.appendPromptVersion({
-                subjectId: input.agentId,
-                kind: input.kind,
-                content: input.content,
-                actorAgentId: input.actorAgentId,
-              });
-            },
+            capturePrompt: workerDeps.capturePrompt,
           },
           applied("agents"),
         ),
@@ -1588,6 +1655,7 @@ export function createProduct(options: {
             knowledge,
             events: workbenchEvents,
             scheduler: dreamScheduler,
+            models: dreamModels,
             publisher: knowledgePublisher,
           },
           applied("knowledge"),
@@ -1669,8 +1737,15 @@ export function createProduct(options: {
       // Everything the runs need is in place: the queue is looked at now.
       if (options.tasks?.runs !== false) taskRunner.attach();
       if (captainOn) captainSupervisor.start();
+      // Do not make a usable local Codex wait for a slower runtime's model catalog.
+      void options
+        .nativeRuntime?.("codex", false)
+        .then(async (codex) => {
+          if (codex !== undefined) await observePrimaryRuntimes([codex]);
+        })
+        .catch(() => undefined);
       // Warm the primary catalog too, even when nobody opens the runtime settings.
-      void options.runtimes?.(false).catch(() => undefined);
+      void primaryRuntimes(false).catch(() => undefined);
     },
   };
 }

@@ -248,6 +248,14 @@ export async function startHost(options: HostOptions): Promise<Host> {
         ? {}
         : {
             runtimes: async (fresh) => await runtimes.catalog.list(fresh),
+            nativeRuntime: async (runtime, fresh) => {
+              const catalog = others?.catalog;
+              return catalog?.lookup === undefined
+                ? (await runtimes.catalog.list(fresh)).find(
+                    (entry) => entry.id === runtime,
+                  )
+                : await catalog.lookup(runtime, fresh);
+            },
             runtimeAccount: async (runtime) =>
               await runtimes.catalog.account?.(runtime),
           }),

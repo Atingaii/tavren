@@ -26,6 +26,7 @@ export {
   type RuntimeInfo,
   type RuntimeModel,
 } from "./catalog";
+export { legacyNativeRunFailure } from "./failure";
 export { effortFor } from "./models";
 export { type McpBridgeLauncher, runMcpBridge } from "@eta/runtime-kit";
 

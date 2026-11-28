@@ -105,12 +105,17 @@ describe("the service definition", () => {
       installedEnv({
         CODEX_HOME: "/home/u/.codex-work",
         CLAUDE_CONFIG_DIR: "/home/u/.claude-work",
+        GEMINI_HOME: "/home/u/.gemini-work",
+        OAR_ANTIGRAVITY_BIN: "/home/u/custom/agy",
         XDG_CONFIG_HOME: "/home/u/.config",
         OPENAI_API_KEY: "test-key",
+        GEMINI_API_KEY: "test-key",
       }),
     ).toEqual({
       CODEX_HOME: "/home/u/.codex-work",
       CLAUDE_CONFIG_DIR: "/home/u/.claude-work",
+      GEMINI_HOME: "/home/u/.gemini-work",
+      OAR_ANTIGRAVITY_BIN: "/home/u/custom/agy",
       XDG_CONFIG_HOME: "/home/u/.config",
     });
   });

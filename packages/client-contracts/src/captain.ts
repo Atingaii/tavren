@@ -7,6 +7,7 @@ export const CAPTAIN_ACTIONS = [
   "ensure",
   "direct",
   "setModel",
+  "setRuntime",
   "assign",
   "decideOperation",
   "setMemoryPaused",
@@ -23,6 +24,9 @@ export const CAPTAIN_ACTIONS = [
   "markNotificationRead",
 ] as const;
 export type CaptainAction = (typeof CAPTAIN_ACTIONS)[number];
+
+export const CAPTAIN_NATIVE_RUNTIMES = ["codex", "antigravity"] as const;
+export type CaptainNativeRuntime = (typeof CAPTAIN_NATIVE_RUNTIMES)[number];
 
 export const CAPTAIN_ASSIGNMENT_STATUSES = [
   "dispatched",
@@ -57,7 +61,9 @@ export interface CaptainIdentityView {
   agentId: string;
   name: string;
   home: string;
-  /** `provider:modelId`, or null until the user chooses what answers for Captain. */
+  /** Absent on older hosts, where Captain uses the provider model layer. */
+  runtime?: AgentRuntime;
+  /** `provider:modelId`, `runtime:modelId`, or null until Captain has a model. */
   model: string | null;
   conversationId: string | null;
   createdAt: number;
@@ -378,6 +384,8 @@ export interface CaptainArgs {
   ensure: Record<string, never>;
   direct: Record<string, never>;
   setModel: { model: string };
+  /** A primary-machine runtime, with its unqualified native model ID where specified. */
+  setRuntime: { runtime: CaptainNativeRuntime; model?: string };
   assign: CaptainAssignInput;
   decideOperation: {
     operationId: string;
@@ -421,8 +429,9 @@ export interface CaptainArgs {
 
 export interface CaptainResults {
   ensure: { identity: CaptainIdentityView; created: boolean };
-  direct: { identity: CaptainIdentityView; conversationId: string };
+  direct: CaptainIdentityView & { conversationId: string };
   setModel: { identity: CaptainIdentityView };
+  setRuntime: { identity: CaptainIdentityView };
   assign: {
     assignment: CaptainAssignmentView;
     messageId: string;

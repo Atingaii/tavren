@@ -373,7 +373,10 @@ export function Workspace(props: {
   let checkedSetup = false;
   const models = useModels();
   const phoneTabs = () => phone() && !keyboardShown();
+  // A machine-first host reports readiness in Captain as native discovery finishes.
+  const legacySetup = () => !host.can("captain.setRuntime");
   const waitingForHost = () =>
+    legacySetup() &&
     phone() &&
     (start.isRoot || start.page === "chat") &&
     host.state().status === "open" &&
@@ -626,6 +629,7 @@ export function Workspace(props: {
     ) {
       checkedSetup = true;
       if (
+        legacySetup() &&
         (start.isRoot || start.page === "chat") &&
         !phone() &&
         !host.people().length &&

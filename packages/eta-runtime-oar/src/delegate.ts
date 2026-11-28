@@ -60,7 +60,11 @@ import { Buffer } from "node:buffer";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { installedSessionCapabilities, ResumeCwdError } from "@botiverse/oar";
+import {
+  installedSessionCapabilities,
+  ResumeCwdError,
+  RuntimeFailureError,
+} from "@botiverse/oar";
 import {
   bridgeHttpMcpServer,
   bridgeStdioMcpServer,
@@ -72,6 +76,7 @@ import {
   HostTools,
   NO_RUN,
 } from "@eta/runtime-kit";
+import { nativeRunFailure } from "./failure";
 import { HostCalls } from "./host-calls";
 import { effortFor, listedEfforts } from "./models";
 import { Translator } from "./translate";
@@ -389,6 +394,11 @@ export class OarDelegate implements RunDelegate {
             : {
                 status: "failed",
                 error: failureOf(outcome) ?? "the turn failed",
+                failure: nativeRunFailure(
+                  outcome,
+                  this.#options.runtime,
+                  opened.session.model().value ?? settings.model,
+                ),
               };
         }
         if (context.signal.aborted) {
@@ -402,6 +412,18 @@ export class OarDelegate implements RunDelegate {
           inputOf(context.take({ followUps: true })),
         ]);
       }
+    } catch (error) {
+      if (!(error instanceof RuntimeFailureError) || context.signal.aborted)
+        throw error;
+      return {
+        status: "failed",
+        error: error.reason,
+        failure: nativeRunFailure(
+          error,
+          this.#options.runtime,
+          this.#settings(context.config()).model,
+        ),
+      };
     } finally {
       this.#run = undefined;
       this.#calls = undefined;
@@ -1152,8 +1174,15 @@ export class OarDelegate implements RunDelegate {
           (error: unknown) =>
             settle({
               kind: "failed",
-              failure: "unknown",
+              failure:
+                error instanceof RuntimeFailureError
+                  ? error.failure
+                  : "unknown",
               reason: error instanceof Error ? error.message : String(error),
+              ...(error instanceof RuntimeFailureError &&
+              error.status !== undefined
+                ? { status: error.status }
+                : {}),
             }),
         );
     });

@@ -441,6 +441,25 @@ export class Timeline {
       .map(viewOf);
   }
 
+  /** Recent completed dialogue between the user and one member, excluding tool-only rows. */
+  recentDialogue(
+    conversationId: string,
+    before: number,
+    agentId: string,
+    limit: number,
+  ): MessageView[] {
+    return this.#db
+      .query<Row, [string, number, string, number]>(
+        `SELECT * FROM message WHERE conversation_id = ? AND seq < ?
+          AND kind = 'message' AND status = 'done' AND trim(text) <> ''
+          AND (author = 'user' OR (author = 'agent' AND agent_id = ?))
+          AND json_extract(data, '$.held') IS NULL ORDER BY seq DESC LIMIT ?`,
+      )
+      .all(conversationId, before, agentId, limit)
+      .reverse()
+      .map(viewOf);
+  }
+
   /** How many agent-to-agent mentions descend from a user row. */
   countMentions(conversationId: string, rootMessageId: string): number {
     return this.#db

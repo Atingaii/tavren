@@ -75,6 +75,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { isExternalRuntime } from "@eta/client-contracts";
 import { LinkError } from "@eta/daemon";
+import { legacyNativeRunFailure } from "@eta/runtime-oar";
 import { JOURNAL_FILE, META_FILE } from "@eta/server";
 import { shellQuote } from "@eta/ssh";
 import { externalAgentProjectError } from "../agents/bounds";
@@ -401,6 +402,20 @@ export function failureFromThrown(error: unknown): RunFailureView | undefined {
   return undefined;
 }
 
+/** The old runner wrapped native model errors with the hosted model's help text. */
+function storedNativeRunFailure(
+  error: string | null,
+): RunFailureView | undefined {
+  if (error === null) return undefined;
+  const oldModel =
+    /^The model (.+) is no longer available\. Choose another one in the agent's settings\.$/u.exec(
+      error,
+    );
+  return legacyNativeRunFailure(
+    oldModel === null ? error : `model_unavailable: ${oldModel[1]}`,
+  );
+}
+
 /**
  * Where a run works, in the words it is told. A run on another machine than the project's has no
  * project directory there: it is told where it starts and nothing it cannot know (its system prompt
@@ -676,13 +691,39 @@ export class TaskRunner implements TaskRuns {
     return board.finishReopen(intent, { kind: "user", agentId: null });
   }
 
-  /** Automatic retries of Codex work keep its identity. Only rerun may start it over. */
+  /** A background retry of a native task continues its existing session, when there is one. */
   retry(taskId: string): void {
     const task = this.#task(taskId);
     const executor = this.#deps.agents.get(this.#executorOf(task) ?? "");
-    if (executor?.runtime === "codex") {
-      this.resume(task.id);
-      return;
+    if (executor !== undefined && isExternalRuntime(executor.runtime)) {
+      const latest = this.#deps.runs
+        .ofTask(task.id)
+        .filter((run) => run.agentId === null)
+        .at(-1);
+      const retryable =
+        latest?.retryable ??
+        storedNativeRunFailure(latest?.error ?? null)?.retryable;
+      if (latest?.status === "failed" && retryable === false)
+        throw new Error(
+          latest.error ??
+            "This native run requires intervention before it can be retried.",
+        );
+      if (executor.runtime === "codex") {
+        this.resume(task.id);
+        return;
+      }
+      const previous =
+        retryable === true ? this.#deps.runs.lastSessionOf(task.id) : undefined;
+      if (previous !== undefined) {
+        if (previous.machineId !== executor.machineId)
+          throw new Error(
+            "the task's previous session belongs to a different machine",
+          );
+        if (this.#openIn({ taskId: task.id, agentId: null }).length > 0)
+          throw new Error("this task already has a run that has not ended");
+        this.#queue(task.id, { continues: true, waitsForDeps: true });
+        return;
+      }
     }
     this.rerun(task.id);
   }
@@ -1273,6 +1314,7 @@ export class TaskRunner implements TaskRuns {
       continues?: boolean;
       agentId?: string | null;
       resumeInput?: string;
+      waitsForDeps?: boolean;
     } = {},
   ): RunRecord {
     const { runs, board, projects, agents } = this.#deps;
@@ -1346,7 +1388,7 @@ export class TaskRunner implements TaskRuns {
       machineId,
       continued?.id ?? null,
       agentId,
-      agentId === null && options.continues !== true,
+      options.waitsForDeps ?? (agentId === null && options.continues !== true),
       options.resumeInput,
     );
     board.runEvent(task.id, {
@@ -1607,8 +1649,12 @@ export class TaskRunner implements TaskRuns {
     // What was said on the task and this run never told to anyone. A stop is a full stop, and a run
     // that died before it was briefed is not asked again by the same comment — a task that cannot
     // start would else wake itself forever. The words are on the task's timeline either way, and a
-    // comment that arrives later asks again.
-    if (live.stopped === undefined && live.read)
+    // comment that arrives later asks again. A failure requiring intervention cannot be woken by parked comments.
+    if (
+      live.stopped === undefined &&
+      live.read &&
+      ended.failure?.retryable !== false
+    )
       this.#parkAll(run, live.pending.splice(0));
     else this.#waiting.delete(laneKey(run));
     this.#after(info, ended, live.said);
@@ -1930,18 +1976,20 @@ export class TaskRunner implements TaskRuns {
       if (result.text.trim() !== "") live.said = result.text;
       if (live.stopped !== undefined || result.status === "aborted")
         return { ended: { status: "interrupted" }, info };
-      if (result.status === "failed")
+      if (result.status === "failed") {
+        const native = isExternalRuntime(agent.runtime);
+        const error = result.error ?? "The run failed.";
         return {
           ended: {
             status: "failed",
-            error:
-              result.error === undefined
-                ? "The run failed."
-                : explainRunError(result.error),
-            failure: result.failure,
+            error: native ? error : explainRunError(error),
+            failure:
+              result.failure ??
+              (native ? legacyNativeRunFailure(result.error) : undefined),
           },
           info,
         };
+      }
       // Comments that came while the turn was ending go in with the next.
       if (live.pending.length > 0) {
         ({ text: prompt, images } = await this.#told(

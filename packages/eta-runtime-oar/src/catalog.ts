@@ -29,7 +29,7 @@ const LABELS: Record<RuntimeId, string> = {
   codex: "Codex",
   opencode: "OpenCode",
   pi: "Pi",
-  antigravity: "Antigravity",
+  antigravity: "Antigravity (Agy)",
   grok: "Grok Build",
   qwen: "Qwen Code",
 };
@@ -39,6 +39,12 @@ const LABELS: Record<RuntimeId, string> = {
  * separately so a discoverable model is not mistaken for an authenticated runtime.
  */
 const LISTS_SIGNED_OUT: ReadonlySet<RuntimeId> = new Set(["codex", "grok"]);
+const NEEDS_MODEL_CATALOG: ReadonlySet<RuntimeId> = new Set([
+  "codex",
+  "antigravity",
+]);
+const EXPLICIT_AGY_SIGNIN =
+  /not (?:signed|logged) in|(?:please|must) (?:sign in|log ?in|authenticate)|(?:sign[ -]?in|log[ -]?in|authentication) (?:is )?required|unauthenticated/i;
 
 export function isRuntimeId(value: string): value is RuntimeId {
   return (RUNTIME_IDS as readonly string[]).includes(value);
@@ -94,6 +100,32 @@ export interface RuntimeAccount {
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
+function detectionFailure(id: RuntimeId, error: unknown): string {
+  if (id !== "antigravity") return messageOf(error);
+  // The ACP adapter wraps protocol errors. Report the class without sending the CLI's
+  // authentication or upstream server diagnostics across the host link.
+  const cause = error instanceof Error ? error.cause : undefined;
+  return [error, cause].some((item) =>
+    /timed? ?out|deadline/i.test(messageOf(item)),
+  )
+    ? "Agy timed out while checking available models"
+    : "Agy is installed, but could not list available models";
+}
+
+function nativeCheckFailure(
+  id: RuntimeId,
+  usableModels: boolean,
+  auth: "logged_in" | "logged_out" | "unknown" | undefined,
+  diagnostic?: string,
+): string | undefined {
+  if (id === "codex" && auth !== "logged_in")
+    return "Could not verify Codex sign-in on this machine";
+  if (usableModels) return undefined;
+  if (id === "codex") return "Codex did not report usable models";
+  if (id === "antigravity") return detectionFailure(id, diagnostic);
+  return undefined;
+}
+
 interface Entry {
   info: RuntimeInfo;
   installation: AvailableInstallation | undefined;
@@ -140,6 +172,10 @@ export class RuntimeCatalog {
     return await Promise.all(
       RUNTIME_IDS.map(async (id) => (await this.#entry(id, fresh)).info),
     );
+  }
+
+  async lookup(id: string, fresh = false): Promise<RuntimeInfo | undefined> {
+    return isRuntimeId(id) ? (await this.#entry(id, fresh)).info : undefined;
   }
 
   /** The installation a session opens on; throws with the reason when there is none. */
@@ -255,48 +291,87 @@ export class RuntimeCatalog {
   async #ask(id: RuntimeId): Promise<Entry> {
     const at = Date.now();
     const base = { id, label: LABELS[id], models: [] as RuntimeModel[] };
+    let installation: AvailableInstallation | undefined;
+    let version: string | undefined;
     try {
       const runtime = this.#registry.require(id);
       const snapshot = await runtime.installation?.();
       if (snapshot === undefined || snapshot.kind !== "available") {
         // Installed but not usable here (a version oar does not run, say): say why, not "missing".
-        const detail =
-          snapshot?.kind === "unsupported"
+        const unusableExecutable =
+          NEEDS_MODEL_CATALOG.has(id) &&
+          snapshot?.kind === "unsupported" &&
+          "via" in snapshot;
+        const detail = unusableExecutable
+          ? `${LABELS[id]} is installed but could not start. Check or update the CLI on this machine.`
+          : snapshot?.kind === "unsupported"
             ? `cannot run here: ${snapshot.reason}`
             : "is not installed";
         return {
-          info: { ...base, status: "missing", detail },
+          info: {
+            ...base,
+            status: unusableExecutable ? "error" : "missing",
+            detail,
+          },
           installation: undefined,
           at,
         };
       }
-      const version =
-        snapshot.via === "executable" ? snapshot.version : undefined;
+      installation = snapshot;
+      version = snapshot.via === "executable" ? snapshot.version : undefined;
       const options = { timeoutMs: this.#timeoutMs };
-      const [listed, signedOut] = await Promise.all([
+      const [listed, auth] = await Promise.all([
         runtime.listModels?.(snapshot, options),
-        // Asked apart only where the listing cannot tell; a sign-in it cannot read is no answer.
+        // Asked apart where the model catalog can list unauthenticated defaults.
         LISTS_SIGNED_OUT.has(id) && runtime.authStatus !== undefined
           ? runtime.authStatus(snapshot, options).then(
-              (status) => status.kind === "logged_out",
-              () => false,
+              (status) => status.kind,
+              () => "unknown" as const,
             )
-          : false,
+          : undefined,
       ]);
-      const unauthenticated = listed?.kind === "unauthenticated" || signedOut;
+      const listedSignIn = listed?.kind === "unauthenticated";
+      // agy's ACP classifies generic -32000 session failures as unauthenticated as well.
+      const needsSignIn =
+        auth === "logged_out" ||
+        (listedSignIn &&
+          (id !== "antigravity" ||
+            EXPLICIT_AGY_SIGNIN.test(listed.detail ?? "")));
+      const usableModels =
+        listed?.kind === "ok" &&
+        listed.models.some((model) => model.disabled === undefined);
+      const failedCheck = needsSignIn
+        ? undefined
+        : nativeCheckFailure(
+            id,
+            usableModels,
+            auth,
+            listedSignIn ? listed.detail : undefined,
+          );
       const info: RuntimeInfo = {
         ...base,
-        status: unauthenticated ? "unauthenticated" : "available",
+        status: needsSignIn
+          ? "unauthenticated"
+          : failedCheck
+            ? "error"
+            : "available",
         ...(version === undefined ? {} : { version }),
-        ...(listed?.kind === "unauthenticated"
-          ? { detail: listed.detail ?? "is not signed in" }
-          : signedOut
-            ? { detail: "is not signed in" }
+        ...(needsSignIn
+          ? {
+              detail:
+                id === "antigravity"
+                  ? "Agy is not signed in"
+                  : ((listedSignIn ? listed.detail : undefined) ??
+                    "is not signed in"),
+            }
+          : failedCheck
+            ? { detail: failedCheck }
             : listed?.kind === "unsupported"
               ? { detail: listed.reason }
               : {}),
         models:
-          listed?.kind === "ok"
+          listed?.kind === "ok" &&
+          (!NEEDS_MODEL_CATALOG.has(id) || (!needsSignIn && !failedCheck))
             ? listed.models
                 .filter((model) => model.disabled === undefined)
                 .map((model) => ({
@@ -317,9 +392,13 @@ export class RuntimeCatalog {
         info: {
           ...base,
           status: "error",
-          detail: messageOf(error),
+          ...(version === undefined ? {} : { version }),
+          detail:
+            id === "antigravity" && installation === undefined
+              ? "Could not detect Agy on this machine"
+              : detectionFailure(id, error),
         },
-        installation: undefined,
+        installation,
         at,
       };
     }

@@ -1,10 +1,12 @@
 import type {
+  AgentRuntimeInfo,
   BoardTaskDetail,
   BoardTaskView,
   CaptainAssignmentView,
   CaptainIdentitySection,
   CaptainIdentityView,
   CaptainMemoryPauseView,
+  CaptainNativeRuntime,
   CaptainOperationView,
   CaptainPromptKind,
   CaptainPromptVersionView,
@@ -39,6 +41,7 @@ import type { CaptainAudit } from "./audit";
 import type { CaptainMemory } from "./memory";
 import type { AgentProposalDeps } from "./propose-agent";
 import type { CaptainReviewRecord, CaptainStore } from "./store";
+import { CAPTAIN_NATIVE_RUNTIMES } from "@eta/client-contracts";
 import { DEFAULT_SYSTEM_PROMPT } from "@eta/harness";
 import { checkExternalPersona } from "../agents/bounds";
 import { createCaptainIdentity } from "../agents/create";
@@ -93,6 +96,11 @@ export interface CaptainServiceDeps {
   audit: CaptainAudit;
   agents: AgentStore;
   machines: MachineStore;
+  rememberHostedModel?: (model: string) => void;
+  nativeRuntime?: (
+    runtime: CaptainNativeRuntime,
+    fresh: boolean,
+  ) => Promise<AgentRuntimeInfo | undefined>;
   /** What a proposed agent may be set to use, checked before the proposal and again when it is made. */
   plugins: Plugins;
   projects: ProjectStore;
@@ -143,6 +151,7 @@ export interface CaptainReviewSnapshot {
 export class CaptainService {
   readonly #deps: CaptainServiceDeps;
   #deliveringReviews = false;
+  #runtimeSelection = 0;
   /** What Captain proposes and the user confirms: the mechanism, and the kinds it knows. */
   readonly proposals: CaptainProposals;
   readonly propose: {
@@ -342,20 +351,114 @@ export class CaptainService {
    * identity or its conversation.
    */
   async setModel(model: string): Promise<CaptainIdentityView> {
-    const { identity } = await this.ensure();
-    const captain = this.#deps.agents.get(identity.agentId);
-    if (captain === undefined) throw new Error("Captain is not initialized");
     const chosen = model.trim();
-    checkModel(captain.runtime, chosen === "" ? null : chosen);
     if (chosen === "") throw new Error("Captain needs a model");
+    checkModel("eta", chosen);
+    const selecting = ++this.#runtimeSelection;
+    await this.ensure();
+    const captain = this.#deps.store.captainAgent();
+    if (captain === undefined) throw new Error("Captain is not initialized");
+    this.#checkSelection(selecting);
+    if (captain.runtime !== "eta") this.#assertIdle(captain);
     const { agent: updated, sessions } = this.#deps.engine.saveAgent(
       captain,
-      { model: chosen },
+      { runtime: "eta", model: chosen, machineId: null },
       { reapplyModel: true },
     );
     await this.#deps.engine.applySettings(sessions);
     this.#deps.changed();
     return this.#viewOf(updated);
+  }
+
+  /** A fresh discovery may configure an otherwise unset Captain. It never replaces a choice. */
+  bindDetectedNativeRuntime(runtimes: readonly AgentRuntimeInfo[]): void {
+    const captain = this.#deps.store.captainAgent();
+    if (
+      captain === undefined ||
+      captain.runtime !== "eta" ||
+      captain.model !== null ||
+      this.#isBusy(captain)
+    )
+      return;
+    for (const id of CAPTAIN_NATIVE_RUNTIMES) {
+      const runtime = runtimes.find((entry) => entry.id === id);
+      if (runtime?.status !== "available") continue;
+      const model =
+        runtime.models.find((entry) => entry.default) ?? runtime.models[0];
+      if (model !== undefined) {
+        this.#saveRuntime(captain, id, model.id);
+        return;
+      }
+    }
+  }
+
+  /** Use the primary machine's already authenticated native CLI. */
+  async setRuntime(
+    id: CaptainNativeRuntime,
+    model?: string,
+  ): Promise<CaptainIdentityView> {
+    const selecting = ++this.#runtimeSelection;
+    await this.ensure();
+    const runtime = await this.#deps.nativeRuntime?.(id, true);
+    if (runtime?.status !== "available") {
+      throw new Error(
+        `${runtime?.label ?? id} is not available on the Tavren host`,
+      );
+    }
+    const chosen =
+      model === undefined
+        ? (runtime.models.find((entry) => entry.default) ?? runtime.models[0])
+        : runtime.models.find((entry) => entry.id === model);
+    if (chosen === undefined)
+      throw new Error(`The selected model is unavailable on ${runtime.label}`);
+    const captain = this.#deps.store.captainAgent();
+    if (captain === undefined) throw new Error("Captain is not initialized");
+    this.#checkSelection(selecting);
+    this.#assertIdle(captain);
+    return this.#viewOf(this.#saveRuntime(captain, id, chosen.id));
+  }
+
+  #checkSelection(selection: number): void {
+    if (selection !== this.#runtimeSelection)
+      throw new Error("A newer Captain model selection replaced this one");
+  }
+
+  #isBusy(captain: AgentRecord): boolean {
+    return this.#deps.timeline
+      .active()
+      .some((reply) => reply.agentId === captain.id);
+  }
+
+  #assertIdle(captain: AgentRecord): void {
+    if (this.#isBusy(captain))
+      throw new Error(
+        "Wait for Captain's current reply before changing its runtime",
+      );
+  }
+
+  #saveRuntime(
+    captain: AgentRecord,
+    runtime: CaptainNativeRuntime,
+    model: string,
+  ): AgentRecord {
+    const machine = this.#deps.machines.primary();
+    if (machine === undefined)
+      throw new Error("The Tavren host is unavailable");
+    const { agent, sessions } = this.#deps.db.transaction(() => {
+      if (captain.runtime === "eta" && captain.model)
+        this.#deps.rememberHostedModel?.(captain.model);
+      return this.#deps.engine.saveAgent(captain, {
+        runtime,
+        model: `${runtime}:${model}`,
+        machineId: machine.id,
+        thinkingLevel: null,
+      });
+    })();
+    void this.#deps.engine.applySettings(sessions).catch((error: unknown) => {
+      this.#deps.warn(`Could not update a Captain session: ${String(error)}`);
+    });
+    this.#deps.changed();
+    return agent;
   }
 
   /** A Captain instruction in a group: a Captain message plus durable assignment provenance. */
@@ -1563,6 +1666,7 @@ export class CaptainService {
       name: agent.name,
       home,
       model: agent.model,
+      runtime: agent.runtime,
       conversationId: conversation?.id ?? null,
       createdAt: agent.createdAt,
     };

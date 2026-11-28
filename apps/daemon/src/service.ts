@@ -170,6 +170,9 @@ export function installedEnv(
     "CODEX_HOME",
     "CLAUDE_CONFIG_DIR",
     "OPENCODE_CONFIG_DIR",
+    "GEMINI_HOME",
+    "OAR_CODEX_BIN",
+    "OAR_ANTIGRAVITY_BIN",
     "XDG_CONFIG_HOME",
   ]) {
     const directory = env[key]?.trim();

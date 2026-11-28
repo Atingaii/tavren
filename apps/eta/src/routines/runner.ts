@@ -27,6 +27,7 @@
  *   when the runner is attached.
  */
 import type {
+  AgentRuntime,
   RoutinesStatus,
   RunTrigger,
   RunOutcome as SessionOutcome,
@@ -83,6 +84,8 @@ export interface RoutineCaptain {
   status: () => RoutinesStatus;
   /** Captain's model, for a revision of a brief; undefined when it has none. */
   model: () => string | undefined;
+  /** A native Captain revises briefs in a separate session on the same runtime. */
+  runtime: () => AgentRuntime | undefined;
   /** Whether a session's agent is Captain. */
   is: (agentId: string | undefined) => boolean;
   /** A new Captain session for a run, held in `key`, the way the engine makes Captain's sessions. */
@@ -539,11 +542,12 @@ export class RoutineRunner {
   ): Promise<T> {
     // A routine is Captain's, and so is the model that revises its brief.
     const model = this.#captain.model();
+    const runtime = this.#captain.runtime();
     if (model === undefined)
       throw new Error("Captain has no model to revise the brief with.");
     const cwd = routineHome(this.#dataDir, routine.id);
     await mkdir(cwd, { recursive: true });
-    const sessionId = await sessions.create({ cwd, title, model });
+    const sessionId = await sessions.create({ cwd, title, model, runtime });
     let timedOut = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let abort: (() => void) | undefined;

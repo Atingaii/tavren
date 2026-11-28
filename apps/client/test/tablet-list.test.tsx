@@ -84,3 +84,34 @@ test("phone has neither button", async () => {
   expect(app.shows(fold)).toBe(false);
   expect(app.shows(unfold)).toBe(false);
 });
+
+for (const [width, height] of [
+  [1440, 900],
+  [390, 844],
+] as const) {
+  test(`fresh machine-first workspace skips legacy setup at ${width}`, async () => {
+    const app = await open(fixture, {
+      width,
+      height,
+      locale: "en-US",
+      urlScheme: "eta://fixture/?setup=machine",
+    });
+    await app.waitFor("label:Captain");
+    expect(app.shows("text:Set up Tavren")).toBe(false);
+    expect(app.texts().join(" ")).not.toContain("finish them");
+  });
+
+  test(`fresh legacy workspace keeps its setup at ${width}`, async () => {
+    const app = await open(fixture, {
+      width,
+      height,
+      locale: "en-US",
+      urlScheme: "eta://fixture/?setup=legacy",
+    });
+    await app.waitFor(
+      width < 600
+        ? "text:Two steps left. Open Tavren on your computer to finish them."
+        : "text:Welcome to Tavren",
+    );
+  });
+}

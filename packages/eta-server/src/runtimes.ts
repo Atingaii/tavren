@@ -106,6 +106,11 @@ export interface SessionRuntimes {
 /** Which runtimes a set has on this machine, and their models: what a settings screen reads. */
 export interface RuntimeListing {
   list: (fresh?: boolean) => Promise<AgentRuntimeInfo[]>;
+  /** Look at one runtime without waiting for every model catalog on the machine. */
+  lookup?: (
+    runtime: string,
+    fresh?: boolean,
+  ) => Promise<AgentRuntimeInfo | undefined>;
   /** A runtime's sign-in and plan usage; undefined when the runtime is not this set's. */
   account?: (runtime: string) => Promise<AgentRuntimeAccount | undefined>;
 }

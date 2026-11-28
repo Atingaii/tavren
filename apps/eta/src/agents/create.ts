@@ -77,8 +77,8 @@ export function checkNewAgent(
  * Make an ordinary agent: `checkNewAgent`, then write it. `actorAgentId` is who the first prompt
  * versions are recorded as: null for the user, Captain's id for its proposal.
  *
- * The rules live here rather than with each caller because the write below is not exported: there
- * is no way to make an agent that skips them, short of `createCaptainIdentity`.
+ * Check again in the insert transaction in case native discovery used the same name while the
+ * home directory was being created.
  */
 export async function createAgent(
   deps: AgentCreateDeps,
@@ -89,9 +89,82 @@ export async function createAgent(
   // Only `createCaptainIdentity` gives an agent a system role, whatever `input` carries.
   return await writeAgent(
     deps,
-    { ...input, systemRole: null },
+    () => {
+      checkNewAgent(deps, input);
+      return { ...input, systemRole: null };
+    },
     { actorAgentId },
   );
+}
+
+const nativeWorkerNames = {
+  codex: "Codex",
+  antigravity: "Agy",
+} as const;
+
+type NativeWorkerRuntime = keyof typeof nativeWorkerNames;
+
+export function isNativeWorkerRuntime(
+  runtime: string,
+): runtime is NativeWorkerRuntime {
+  return runtime === "codex" || runtime === "antigravity";
+}
+
+/** Keep the same agent for a machine and tool, including when a user renamed it or removed it. */
+export async function ensureNativeWorker(
+  deps: AgentCreateDeps,
+  machineId: string,
+  runtime: NativeWorkerRuntime,
+): Promise<boolean> {
+  const registered = () =>
+    deps.db
+      .query("SELECT 1 FROM native_worker WHERE machine_id = ? AND runtime = ?")
+      .get(machineId, runtime) !== null;
+  const remember = (agentId: string) =>
+    deps.db
+      .query(
+        "INSERT INTO native_worker (machine_id, runtime, agent_id) VALUES (?, ?, ?)",
+      )
+      .run(machineId, runtime, agentId);
+  if (registered()) return false;
+
+  const created = await writeAgent(
+    deps,
+    () => {
+      const machine = deps.machines.get(machineId);
+      if (
+        registered() ||
+        machine === undefined ||
+        (machine.kind !== "primary" && machine.kind !== "daemon") ||
+        machine.status !== "online"
+      )
+        return;
+
+      const agents = deps.agents.list();
+      const existing = agents.find(
+        (agent) =>
+          agent.systemRole === null &&
+          agent.runtime === runtime &&
+          agent.machineId === machineId,
+      );
+      if (existing !== undefined) {
+        remember(existing.id);
+        return;
+      }
+
+      const label = nativeWorkerNames[runtime];
+      const base = `${label} · ${machine.name}`;
+      const taken = new Set(
+        agents.map((agent) => agent.name.trim().toLowerCase()),
+      );
+      let name = base;
+      for (let number = 2; taken.has(name.toLowerCase()); number++)
+        name = `${base} (${number})`;
+      return { name, runtime, machineId };
+    },
+    { actorAgentId: null, within: (agent) => remember(agent.id) },
+  );
+  return created !== undefined;
 }
 
 /**
@@ -115,45 +188,60 @@ export async function createCaptainIdentity(
 ): Promise<{ agent: AgentRecord; project: ProjectRecord }> {
   return await writeAgent(
     deps,
-    {
+    () => ({
       name: CAPTAIN_NAME,
       instructions: input.instructions,
       runtime: "eta",
       systemRole: "captain",
       machineId: null,
-    },
+    }),
     { actorAgentId: null, within: options.within },
   );
 }
 
+type AgentToWrite = NewAgent & { systemRole?: "captain" | null | undefined };
+interface WrittenAgent {
+  agent: AgentRecord;
+  project: ProjectRecord;
+}
+interface AgentWriteOptions {
+  actorAgentId: string | null;
+  /** More rows that belong to the agent's creation, written in the same transaction. */
+  within?: ((agent: AgentRecord) => void) | undefined;
+}
+
 /**
- * Write an agent, with no rules about what it may be: the only place an agent row is made. Not
- * exported, so the only ways in are `createAgent`, which checks first, and `createCaptainIdentity`.
- *
- * The workspace directory comes first; then, in one transaction, the agent, its home project on the
- * primary machine, its plugins, its first instructions and persona versions, and whatever `within`
- * adds. A failure anywhere takes all of it back, the directory included.
+ * Make the directory, then select and write the agent, home project, plugins and prompt history
+ * in one transaction. A failed or unneeded insert removes the unused directory.
  */
 async function writeAgent(
   deps: AgentCreateDeps,
-  input: NewAgent & { systemRole?: "captain" | null | undefined },
-  options: {
-    actorAgentId: string | null;
-    /** More rows that belong to the agent's creation, written in the same transaction. */
-    within?: ((agent: AgentRecord) => void) | undefined;
-  },
-): Promise<{ agent: AgentRecord; project: ProjectRecord }> {
+  select: () => AgentToWrite,
+  options: AgentWriteOptions,
+): Promise<WrittenAgent>;
+async function writeAgent(
+  deps: AgentCreateDeps,
+  select: () => AgentToWrite | undefined,
+  options: AgentWriteOptions,
+): Promise<WrittenAgent | undefined>;
+async function writeAgent(
+  deps: AgentCreateDeps,
+  select: () => AgentToWrite | undefined,
+  options: AgentWriteOptions,
+): Promise<WrittenAgent | undefined> {
   const { agents, projects, plugins } = deps;
   const primary = deps.machines.primary();
   if (primary === undefined) throw new Error("this host has no machine");
-  const name = input.name.trim();
   const id = crypto.randomUUID();
   const home = agentHome(deps.dataDir, id);
   await mkdir(home, { recursive: true });
   try {
     // The agent and its workspace appear together or not at all.
-    return deps.db.transaction(() => {
-      const { plugins: wanted, ...fields } = input;
+    const result = deps.db.transaction(() => {
+      const selected = select();
+      if (selected === undefined) return;
+      const { plugins: wanted, ...fields } = selected;
+      const name = fields.name.trim();
       const runtime = fields.runtime ?? "eta";
       const agent = agents.create(
         {
@@ -181,10 +269,12 @@ async function writeAgent(
       options.within?.(agent);
       return { agent, project };
     })();
+    if (result !== undefined) return result;
   } catch (error) {
     await rm(home, { recursive: true, force: true });
     throw error;
   }
+  await rm(home, { recursive: true, force: true });
 }
 
 /** An agent other than `except` that already answers to `name`, compared without case. */

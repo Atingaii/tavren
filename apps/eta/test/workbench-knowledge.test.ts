@@ -10,12 +10,16 @@ import { assistantMessage, fakeModels } from "@eta/core/testing";
 import { describe, expect, it } from "vitest";
 import { applyMigrations, loadMigrations, openDatabase } from "../src/db";
 import { KnowledgeGitMirror } from "../src/knowledge/git-mirror";
-import { createModelDreamingProcessor } from "../src/knowledge/model";
+import {
+  createModelDreamingProcessor,
+  dreamingModels,
+} from "../src/knowledge/model";
 import { requirementEvidenceFor } from "../src/knowledge/requirement-evidence";
 import { DreamingScheduler } from "../src/knowledge/scheduler";
 import { KnowledgeService } from "../src/knowledge/service";
 import { MachineStore } from "../src/machines/store";
 import { ProjectStore } from "../src/projects/store";
+import { SettingStore } from "../src/settings/store";
 import { TaskStore } from "../src/tasks/store";
 import { WorkbenchEventStore } from "../src/workbench-events/store";
 import { tempDir } from "./support/host";
@@ -360,6 +364,49 @@ describe("project knowledge and Dreaming", () => {
         first.id,
         later.id,
       ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("keeps the hosted Dreaming model independent of a native Captain and remembers it across restarts", () => {
+    const { db } = open(":memory:", () => INITIAL);
+    try {
+      const hosted = {
+        agentId: "captain",
+        name: "Captain",
+        home: "/test",
+        conversationId: null,
+        createdAt: 0,
+        runtime: "eta" as const,
+        model: "team:review",
+      };
+      let native = false;
+      const captain = () =>
+        native
+          ? { ...hosted, runtime: "codex" as const, model: "codex:native" }
+          : hosted;
+      const models = fakeModels([]);
+      const catalogue = {
+        ...models,
+        getModel: (provider: string, id: string) =>
+          provider === "team" ? models.getModel(provider, id) : undefined,
+      };
+      const openBinding = () =>
+        dreamingModels(new SettingStore(db), captain, () => catalogue);
+      const binding = openBinding();
+      expect(binding.current()).toBe("team:review");
+      binding.rememberHosted(hosted.model);
+      native = true;
+      expect(openBinding().current()).toBe("team:review");
+      binding.select("team:nightly");
+      expect(openBinding().current()).toBe("team:nightly");
+      expect(() => binding.select("codex:native")).toThrow(
+        "configured model service",
+      );
+      expect(binding.current()).toBe("team:nightly");
+      binding.select(null);
+      expect(binding.current()).toBe("team:review");
     } finally {
       db.close();
     }

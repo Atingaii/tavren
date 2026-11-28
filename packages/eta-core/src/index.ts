@@ -31,6 +31,7 @@ export type {
   RunDelegate,
   RunDelegateContext,
 } from "./kernel/delegate";
+export type { RunFailure } from "./kernel/failure";
 export {
   DEFAULT_MAX_INTERRUPTS,
   type GenerateOptions,

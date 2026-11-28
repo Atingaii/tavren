@@ -5,6 +5,7 @@ import type {
 import type { ConversationPolicies } from "../conversations/policy";
 import type { ConversationStore } from "../conversations/store";
 import type { CaptainService } from "./service";
+import { CAPTAIN_NATIVE_RUNTIMES } from "@eta/client-contracts";
 import { Args, productPlugin, publish } from "../wire";
 import { captainPolicy } from "./policy";
 
@@ -61,6 +62,21 @@ export function captainPlugin(deps: CaptainPluginDeps, applied: () => void) {
           return {
             result: {
               identity: await service.setModel(model),
+            },
+          };
+        }),
+
+        wire.handle("captain", "setRuntime", async (call) => {
+          const args = new Args(call);
+          const id = args.string("runtime");
+          const runtime = CAPTAIN_NATIVE_RUNTIMES.find((item) => item === id);
+          if (runtime === undefined) throw new Error("Unknown Captain runtime");
+          return {
+            result: {
+              identity: await service.setRuntime(
+                runtime,
+                args.optionalString("model"),
+              ),
             },
           };
         }),

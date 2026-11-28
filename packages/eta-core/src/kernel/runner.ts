@@ -688,8 +688,10 @@ export class Runner {
         }),
       );
       status = outcome.status;
-      if (outcome.status === "failed")
+      if (outcome.status === "failed") {
         error = outcome.error ?? "the runtime failed";
+        this.currentFailure = outcome.failure;
+      }
     } catch (caught) {
       if (cancellationOf(gate.signal) !== undefined || isAbortError(caught))
         status = "aborted";

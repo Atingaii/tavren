@@ -1,4 +1,6 @@
+import type { CaptainIdentityView } from "@eta/client-contracts";
 import type { KernelModels } from "@eta/core";
+import type { SettingStore } from "../settings/store";
 import type {
   DreamingBatch,
   DreamingProcessor,
@@ -96,6 +98,39 @@ function resultOf(text: string): DreamingResult {
   return { report: result.report, proposals: result.proposals.map(proposalOf) };
 }
 
+/** Dreaming uses the host's tool-free model API, independently of Captain's CLI. */
+export function dreamingModels(
+  settings: SettingStore,
+  captain: () => CaptainIdentityView | null | undefined,
+  models: () => KernelModels | undefined,
+) {
+  const pinned = "knowledge.dreaming.model";
+  const previous = "knowledge.dreaming.lastHostedModel";
+  const current = (): string | undefined => {
+    const explicit = settings.get(pinned);
+    if (typeof explicit === "string") return explicit;
+    const identity = captain();
+    if (identity?.runtime === "eta" || identity?.runtime === undefined)
+      return identity?.model ?? undefined;
+    const saved = settings.get(previous);
+    return typeof saved === "string" ? saved : undefined;
+  };
+  return {
+    current,
+    rememberHosted: (model: string) => settings.set(previous, model),
+    select(model: string | null) {
+      if (model === null) {
+        settings.delete(pinned);
+        return;
+      }
+      const id = parseModelId(model);
+      if (!model.includes(":") || !models()?.getModel(id.provider, id.modelId))
+        throw new Error("Choose a configured model service for Dreaming");
+      settings.set(pinned, model);
+    },
+  };
+}
+
 export function createModelDreamingProcessor(options: {
   models: () => KernelModels | undefined;
   model: () => string | undefined;
@@ -113,7 +148,7 @@ export function createModelDreamingProcessor(options: {
     async processor(batch, signal) {
       const chosen = configured();
       if (chosen === undefined)
-        throw new Error("Dreaming needs a configured Captain model");
+        throw new Error("Dreaming needs a configured model service");
       const isolated = withSessionHeader(
         chosen.models,
         `dream-${batch.run.id}`,

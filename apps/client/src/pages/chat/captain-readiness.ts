@@ -70,11 +70,14 @@ export function captainReadiness(
 
   const captain = host.captain();
   const identity = host.section<CaptainIdentitySection>("captain", "identity");
-  const captainModel = (
-    captain?.model?.trim() ||
-    identity?.model?.trim() ||
-    ""
-  ).trim();
+  const binding = identity?.runtime ? identity : captain;
+  const native =
+    binding?.runtime === "codex" || binding?.runtime === "antigravity";
+  const captainModel =
+    (identity?.runtime
+      ? identity.model
+      : captain?.model?.trim() || identity?.model
+    )?.trim() ?? "";
   const projects = host.workspaceProjects();
 
   const hasLiveOps = ops.length > 0;
@@ -97,8 +100,8 @@ export function captainReadiness(
 
   const loadingTargets =
     status !== "open" ||
-    (expectsProviders && !providersLoaded) ||
-    (expectsLlm && !llmLoaded) ||
+    (!native && expectsProviders && !providersLoaded) ||
+    (!native && expectsLlm && !llmLoaded) ||
     (expectsAgents && !agentsLoaded) ||
     (expectsProjects && !projectsLoaded);
 
@@ -119,13 +122,13 @@ export function captainReadiness(
   let modelReady = true;
   let modelStale = false;
 
-  if (!captainModel) {
+  if (!native && !captainModel) {
     if (providersLoaded || llmLoaded) {
       modelReady = false;
     } else if (agentsLoaded && Boolean(captain) && !missing.providers) {
       modelReady = false;
     }
-  } else {
+  } else if (!native) {
     const sep = captainModel.indexOf(":");
     const providerId = sep > 0 ? captainModel.slice(0, sep) : "";
     if (providerId === "llm") {

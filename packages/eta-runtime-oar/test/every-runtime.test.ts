@@ -221,6 +221,74 @@ describe.each(RUNTIME_IDS)("%s, scripted", (id) => {
   });
 });
 
+describe("discovery for native Captain and workers", () => {
+  async function discover(
+    id: "antigravity" | "codex",
+    listModels: NonNullable<Runtime["listModels"]>,
+    authStatus?: Runtime["authStatus"],
+  ) {
+    const runtime: Runtime = {
+      ...scriptedRuntime({ id, turn: (turn) => turn.say("ok") }),
+      listModels,
+      ...(authStatus === undefined ? {} : { authStatus }),
+    };
+    const { catalog } = createOarRuntimes({
+      registry: createRuntimeRegistry([runtime]),
+    });
+    return (await catalog.list()).find((entry) => entry.id === id);
+  }
+
+  it("checks Codex sign-in even when its public models can be listed", async () => {
+    const listed: NonNullable<Runtime["listModels"]> = async () => ({
+      kind: "ok",
+      models: [{ id: "gpt-test" }],
+    });
+    expect(
+      await discover("codex", listed, async () => ({
+        kind: "logged_out",
+        source: "cli",
+      })),
+    ).toMatchObject({ status: "unauthenticated", models: [] });
+    expect(
+      await discover("codex", listed, async () => ({
+        kind: "unknown",
+        source: "cli",
+      })),
+    ).toMatchObject({ status: "error", models: [] });
+  });
+
+  it("distinguishes Agy sign-in from an ACP outage without disclosing upstream diagnostics", async () => {
+    expect(
+      await discover("antigravity", async () => ({
+        kind: "unauthenticated",
+        detail: "Please sign in to continue",
+      })),
+    ).toMatchObject({
+      status: "unauthenticated",
+      detail: "Agy is not signed in",
+    });
+    expect(
+      await discover("antigravity", async () => ({
+        kind: "unauthenticated",
+        detail: "RPC -32000: internal server failure",
+      })),
+    ).toMatchObject({
+      status: "error",
+      detail: "Agy is installed, but could not list available models",
+    });
+    expect(
+      await discover("antigravity", async () => {
+        throw new Error("ACP closed", {
+          cause: new Error("request timed out"),
+        });
+      }),
+    ).toMatchObject({
+      status: "error",
+      detail: "Agy timed out while checking available models",
+    });
+  });
+});
+
 describe("the catalog's reading of Grok Build's sign-in", () => {
   /** Grok lists its built-in models signed out too: only its sign-in query tells. */
   const grok = (kind: "logged_in" | "logged_out" | "unknown"): Runtime => ({
@@ -836,7 +904,7 @@ describe("a runtime that refuses MCP credentials (Antigravity)", () => {
     });
     await run(managed, "hello");
     expect(await manager.compactRuntime(managed)).toEqual({
-      runtime: "Antigravity",
+      runtime: "Antigravity (Agy)",
       outcome: "unsupported",
     });
     await manager.closeAll();

@@ -46,7 +46,7 @@ bun run workbench:install
 curl -fsS http://127.0.0.1:8787/up
 ```
 
-Open **[Captain](http://127.0.0.1:8787/captain)**. Configure its model under **Settings → Model services**, select that model in Captain, and add a local Git repository as a project. In **Settings → Runtimes**, choose an available CLI to create a worker on that machine. Give Captain a first task with an observable result, such as adding a regression test and bringing back the test output.
+Open **[Captain](http://127.0.0.1:8787/captain)** and add a local Git repository as a project. On first start, Tavren checks the Host for Codex and Agy. If both are ready, Captain uses Codex by default. If only Agy is ready, it uses Agy. Each ready CLI also appears as a worker. Give Captain a first task with an observable result, such as adding a regression test and bringing back the output. If you prefer a hosted model, choose a provider under **Settings → Model services**.
 
 The installer builds the Web client and Host, installs `~/.local/bin/tavren`, and registers `dev.tavren.host` as a user service with **launchd** on macOS or **systemd** on Linux. For a temporary, foreground evaluation, use `bun run workbench:start` after installing dependencies. Closing the browser leaves the Host running.
 
@@ -110,10 +110,11 @@ Captain is the usual entry point. The project tree, workspace tabs, and activity
 
 ## Your machines and model accounts
 
-|                          | Where it runs                                                                                                                 | How it authenticates                                                                                                                                                         |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Captain and Dreaming** | The Tavren Host coordinates the work and calls the configured model service.                                                  | Set up an API-compatible endpoint or explicitly authorize a supported account in **Model services**.                                                                         |
-| **Native workers**       | On the Mac, Linux host, or enrolled worker machine with the code. Tavren discovers supported CLIs when the machine is online. | Reuse the CLI login already available to that machine’s service user. Discovery and using that login keep the credentials on the machine and add no second provider sign-in. |
+|                    | Where it runs                                                                                | How it authenticates                                                                                       |
+| ------------------ | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Captain**        | Runs on the Host with Codex, Agy, or your chosen model service.                              | A native Captain uses the Host service account's CLI login. A hosted Captain uses the configured provider. |
+| **Native workers** | A ready Codex or Agy gets one worker per machine. Tavren keeps its identity across restarts. | Workers use the CLI login on the machine that runs the task.                                               |
+| **Dreaming**       | Reviews project evidence through a configured model service with tools disabled.             | Choose a dedicated model or use Captain's last configured hosted model when switching to a CLI.            |
 
 With built-in SSH enrollment, Tavren checks the daemon identity returned by the authenticated SSH connection and pairs automatically when it matches. Manual enrollment and older daemons can require a first-time fingerprint check. Enrolled machines reconnect with their existing identity. For a Host bound to loopback on another machine, forward its port from your Mac or Linux client.
 

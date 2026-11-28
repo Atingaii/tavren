@@ -1,5 +1,6 @@
 import type { WorkbenchEventStore } from "../workbench-events/store";
 import type { KnowledgeGitMirror } from "./git-mirror";
+import type { dreamingModels } from "./model";
 import type { DreamingScheduler } from "./scheduler";
 import type { KnowledgeService } from "./service";
 import { parseSchedule } from "../routines/schedule";
@@ -9,6 +10,7 @@ import { dreamKind } from "./validation";
 interface KnowledgePluginDeps {
   knowledge: KnowledgeService;
   events: WorkbenchEventStore;
+  models?: ReturnType<typeof dreamingModels> | undefined;
   scheduler?: DreamingScheduler | undefined;
   publisher?: KnowledgeGitMirror | undefined;
 }
@@ -177,11 +179,22 @@ export function knowledgePlugin(
           return {
             result: {
               available: scheduler?.available() ?? false,
+              model: deps.models?.current() ?? null,
               schedules: knowledge.schedules(projectId),
               runs: knowledge.dreamRuns(projectId),
               gitCheckpoint: publisher?.checkpoint(projectId) ?? null,
             },
           };
+        }),
+        wire.handle("knowledge", "setDreamingModel", (call) => {
+          const model = new Args(call).nullableString("model");
+          if (model === undefined || !deps.models)
+            throw new Error(
+              "Provide a model service ID or null to follow Captain",
+            );
+          deps.models.select(model);
+          scheduler?.kick();
+          return { result: { model: deps.models.current() ?? null } };
         }),
         wire.handle("knowledge", "configure", (call) => {
           const args = new Args(call);
@@ -200,7 +213,7 @@ export function knowledgePlugin(
           const args = new Args(call);
           if (scheduler?.available() !== true)
             throw new Error(
-              "Configure a Captain model before running Dreaming",
+              "Choose a model service for Dreaming before running it",
             );
           const schedule = knowledge.requestRun(
             args.string("projectId"),

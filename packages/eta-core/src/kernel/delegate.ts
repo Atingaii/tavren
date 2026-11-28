@@ -18,6 +18,7 @@
 import type { KernelConfig } from "../types/config";
 import type { Emit } from "../types/events";
 import type { AgentMessage } from "../types/messages";
+import type { RunFailure } from "./failure";
 import type { KernelTool, ToolCallInfo } from "./tools";
 
 export interface RunDelegateContext {
@@ -64,6 +65,8 @@ export interface DelegatedRunResult {
   status: "completed" | "failed" | "aborted";
   /** What went wrong, when the run failed. */
   error?: string;
+  /** The runtime or provider's classified failure, when available. */
+  failure?: RunFailure;
 }
 
 export interface RunDelegate {

@@ -1,6 +1,6 @@
 import type { ConversationSummary } from "@eta/client-contracts";
 import type { Layout } from "../../src/components";
-import { mount, View, windowSize } from "nsh";
+import { mount, UrlScheme, View, windowSize } from "nsh";
 import { Workspace } from "../../src/app/workspace";
 import { createHost, Host } from "../../src/services/host";
 
@@ -26,6 +26,8 @@ const group: ConversationSummary = {
 
 function Fixture() {
   const host = createHost();
+  const url = new URL(UrlScheme.url() ?? "eta://fixture/");
+  const setup = url.searchParams.get("setup");
   const list = <T,>(items: T[]) => ({
     sections: { list: items },
     revisions: {},
@@ -34,11 +36,21 @@ function Fixture() {
   host.state.update((state) => ({
     ...state,
     status: "open",
+    ops: setup === "machine" ? ["captain.setRuntime"] : [],
     targets: {
       ...state.targets,
       agents: list([]),
       projects: list([]),
-      conversations: list([group]),
+      conversations: list(setup ? [] : [group]),
+      ...(setup
+        ? {
+            providers: {
+              sections: { config: { revision: "r1", providers: [] } },
+              revisions: {},
+              version: 0,
+            },
+          }
+        : {}),
       "conversations.group": {
         sections: { timeline: { messages: [], hasMore: false, held: [] } },
         revisions: {},

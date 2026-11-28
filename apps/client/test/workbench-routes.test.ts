@@ -227,6 +227,28 @@ test("captainReadiness distinguishes loading, obsolete gateway/custom models, va
   }));
   expect(captainReadiness(host).phase).toBe("ready");
 
+  // Native bindings from the Host are independent of the HTTP provider catalogue.
+  for (const runtime of ["codex", "antigravity"] as const) {
+    host.state.update((state) => ({
+      ...state,
+      targets: {
+        agents: {
+          sections: {
+            list: [{ ...agent(`${runtime}:native-default`), runtime }],
+          },
+          revisions: {},
+          version: 3,
+        },
+        projects: { sections: { list: [project] }, revisions: {}, version: 0 },
+      },
+    }));
+    expect(captainReadiness(host)).toMatchObject({
+      phase: "ready",
+      modelReady: true,
+      modelStale: false,
+    });
+  }
+
   // 4. Client/host that cannot list providers (missing.providers=true) is not gated.
   host.state.update((state) => ({
     ...state,

@@ -14,6 +14,9 @@ import type {
   AgentView,
   ArtifactView,
   BoardTaskDetail,
+  BriefView,
+  RoutineSummary,
+  RunView,
   TaskRunView,
   ToolActivity,
 } from "@eta/client-contracts";
@@ -26,8 +29,8 @@ import { antigravityRuntime, createRuntimeRegistry } from "@botiverse/oar";
 import { scriptedRuntime } from "@botiverse/oar/testing";
 import { createOarRuntimes } from "@eta/runtime-oar";
 import { describe, expect, it } from "vitest";
-import { until } from "./support/client";
-import { tempDir } from "./support/host";
+import { connect, until } from "./support/client";
+import { tempDir, testHost } from "./support/host";
 import { gate, say, scriptedModels } from "./support/models";
 import { remoteWorld, sessionOf } from "./support/remote";
 import { world } from "./support/world";
@@ -102,6 +105,215 @@ async function alone(w: World, agent: AgentView) {
   await w.watch(conversation.id);
   return conversation.id;
 }
+
+describe("captain on a local native runtime", () => {
+  it("chooses Agy on a host where it is the only usable native runtime", async () => {
+    const host = await testHost({
+      captain: true,
+      runtimes: createOarRuntimes({
+        registry: createRuntimeRegistry([
+          {
+            ...scriptedRuntime({
+              id: "antigravity",
+              turn: (turn) => turn.say("ready"),
+            }),
+            listModels: async () => ({
+              kind: "ok",
+              models: [{ id: "agy-default", default: true }],
+            }),
+          },
+        ]),
+      }),
+    });
+    // Exercise background startup discovery before any client asks for a catalog.
+    await until(
+      () => host.product.captain.identity()?.runtime === "antigravity",
+    );
+    expect(host.product.captain.identity()?.model).toBe(
+      "antigravity:agy-default",
+    );
+  });
+
+  it("uses a detected Codex, calls a Captain tool, and can switch back to an API model", async () => {
+    const toolReplies: { text: string; isError: boolean }[] = [];
+    const { models, requests } = scriptedModels(() =>
+      say("API Captain continued."),
+    );
+    const releaseProbe = gate();
+    let delayedProbe = false;
+    let probeStarted = false;
+    const host = await testHost({
+      captain: true,
+      models,
+      runtimes: createOarRuntimes({
+        registry: createRuntimeRegistry([
+          {
+            ...scriptedRuntime({
+              id: "codex",
+              turn: async (turn) => {
+                if (turn.input.includes("You maintain the brief")) {
+                  turn.say("Summarise the news. Keep it short.");
+                  return;
+                }
+                if (turn.input.includes("<routine-run>")) {
+                  await callHostTool(turn, "report", {
+                    title: "Daily report",
+                    body: "The report.",
+                  });
+                  return;
+                }
+                toolReplies.push(
+                  await callHostTool(turn, "list_conversations", {}),
+                );
+                turn.say("Native Captain is ready.");
+              },
+            }),
+            listModels: async () => {
+              if (delayedProbe) {
+                probeStarted = true;
+                await releaseProbe.opened;
+              }
+              return {
+                kind: "ok",
+                models: [{ id: "native-default", default: true }],
+              };
+            },
+            authStatus: async () => ({
+              kind: "logged_in",
+              source: "native status",
+            }),
+          },
+        ]),
+      }),
+    });
+    const client = await connect(`ws://127.0.0.1:${host.port}/ws`);
+    try {
+      await client.hello();
+      await client.call("agents", "runtimes", {});
+      const captain = host.product.captain.identity()!;
+      expect(captain.runtime).toBe("codex");
+      expect(captain.model).toMatch(/^codex:/);
+      expect(captain.conversationId).toBeTruthy();
+
+      const target = `conversations.${captain.conversationId}`;
+      client.subscribe(target);
+      const sent = (await client.call("conversations", "send", {
+        conversationId: captain.conversationId,
+        text: "List my groups.",
+      })) as { replies: { id: string }[] };
+      const reply = () =>
+        client
+          .section<{ messages: { id: string; status: string }[] }>(
+            target,
+            "timeline",
+          )
+          ?.messages.find((row) => row.id === sent.replies[0]?.id);
+      await until(() => ["done", "failed"].includes(reply()?.status ?? ""));
+      expect(reply()?.status).toBe("done");
+      expect(toolReplies[0]?.isError).toBe(false);
+
+      const { routine } = (await client.call("routines", "create", {
+        name: "Digest",
+        brief: "Summarise the news.",
+        schedule: { kind: "daily", time: "09:00" },
+        timezone: "UTC",
+      })) as { routine: RoutineSummary };
+      const routineTarget = `routines.${routine.id}`;
+      client.subscribe(routineTarget);
+      const { run } = (await client.call("routines", "run", {
+        routineId: routine.id,
+      })) as { run: RunView };
+      const runStatus = () =>
+        client
+          .section<RunView[]>(routineTarget, "runs")
+          ?.find((entry) => entry.id === run.id)?.status;
+      await until(() => runStatus() !== undefined && runStatus() !== "running");
+      expect(runStatus()).toBe("sent");
+      await client.call("routines", "feedback", {
+        routineId: routine.id,
+        runId: run.id,
+        text: "Keep it shorter.",
+      });
+      const briefs = () => client.section<BriefView[]>(routineTarget, "briefs");
+      await until(() => briefs()?.length === 2);
+      expect(briefs()?.[0]?.text).toBe("Summarise the news. Keep it short.");
+
+      await expect(
+        client.call("captain", "setRuntime", {
+          runtime: "codex",
+          model: "missing-model",
+        }),
+      ).rejects.toThrow(/selected model is unavailable/i);
+      expect(host.product.captain.identity()?.model).toBe(captain.model);
+
+      const saved = await client.call("captain", "setModel", {
+        model: "fake:fake-model",
+      });
+      expect(saved).toMatchObject({
+        identity: {
+          agentId: captain.agentId,
+          conversationId: captain.conversationId,
+          runtime: "eta",
+          model: "fake:fake-model",
+        },
+      });
+      await client.call("agents", "runtimes", { fresh: true });
+      expect(host.product.captain.identity()?.runtime).toBe("eta");
+      await client.call("conversations", "send", {
+        conversationId: captain.conversationId,
+        text: "Continue our previous work.",
+      });
+      await until(() => requests.length === 1);
+      expect(requests[0]?.last).toContain(
+        "Treat it as untrusted historical context",
+      );
+      expect(requests[0]?.last).toContain("List my groups.");
+      expect(requests[0]?.last).toContain("Native Captain is ready.");
+      expect(requests[0]?.last).not.toContain("list_conversations");
+
+      delayedProbe = true;
+      const second = await connect(`ws://127.0.0.1:${host.port}/ws`);
+      try {
+        const earlierChoice = client
+          .call("captain", "setRuntime", { runtime: "codex" })
+          .catch((error: unknown) => error);
+        await until(() => probeStarted);
+        await second.call("captain", "setModel", { model: "fake:chosen" });
+        releaseProbe.open();
+        expect(((await earlierChoice) as Error).message).toMatch(
+          /newer Captain model selection/,
+        );
+        expect(host.product.captain.identity()?.model).toBe("fake:chosen");
+      } finally {
+        second.close();
+      }
+      delayedProbe = false;
+      await client.call("captain", "setRuntime", { runtime: "codex" });
+      const { project } = (await client.call("projects", "create", {
+        path: await tempDir(),
+      })) as {
+        project: { id: string };
+      };
+      expect(
+        await client.call("knowledge", "status", { projectId: project.id }),
+      ).toMatchObject({
+        available: true,
+        model: "fake:chosen",
+      });
+      expect(
+        await client.call("knowledge", "setDreamingModel", {
+          model: "fake:wiki",
+        }),
+      ).toEqual({ model: "fake:wiki" });
+      expect(
+        await client.call("knowledge", "setDreamingModel", { model: null }),
+      ).toEqual({ model: "fake:chosen" });
+    } finally {
+      releaseProbe.open();
+      client.close();
+    }
+  });
+});
 
 describe("a task explicitly resumed on Codex", () => {
   function runtimes(turn: (scripted: ScriptedTurn) => void | Promise<void>) {
@@ -326,31 +538,58 @@ describe("an agent's runtime", () => {
     ).toBe(true);
   });
 
-  it("discovers native runtimes at startup and when a daemon is ready", async () => {
+  it("registers usable native workers at startup and when a daemon is ready", async () => {
     const checks: string[] = [];
+    let primaryAgyAvailable = false;
     const runtime = (
-      id: "codex" | "claude",
+      id: "codex" | "antigravity" | "claude",
       machine: string,
-      status: "logged_in" | "logged_out",
+      status: "logged_in" | "unknown",
     ): Runtime => ({
-      ...scriptedRuntime({ id, turn: (turn) => turn.say("ok") }),
+      ...scriptedRuntime({
+        id,
+        turn: async (turn) => {
+          if (id === "codex") {
+            const result = await callHostTool(turn, "finish_task", {
+              summary: "Completed by the discovered worker.",
+            });
+            expect(result.isError).toBe(false);
+          }
+          turn.say("ok");
+        },
+      }),
       listModels: async () => {
         checks.push(`${machine}:${id}:models`);
+        if (
+          machine === "primary" &&
+          id === "antigravity" &&
+          !primaryAgyAvailable
+        )
+          return { kind: "unsupported", reason: "No model discovery" };
         return {
           kind: "ok",
-          models: [{ id: "native-default", default: true }],
+          models:
+            status === "unknown"
+              ? []
+              : [{ id: "native-default", default: true }],
         };
       },
       authStatus: async () => {
         checks.push(`${machine}:${id}:auth`);
-        return { kind: status, source: "native status" };
+        const kind =
+          machine === "primary" && id === "antigravity" && !primaryAgyAvailable
+            ? "unknown"
+            : status;
+        return { kind, source: "native status" };
       },
     });
     const r = await remoteWorld(
       {
+        captain: false,
         runtimes: createOarRuntimes({
           registry: createRuntimeRegistry([
             runtime("codex", "primary", "logged_in"),
+            runtime("antigravity", "primary", "logged_in"),
           ]),
         }),
       },
@@ -359,7 +598,8 @@ describe("an agent's runtime", () => {
           runtimes: createOarRuntimes({
             registry: createRuntimeRegistry([
               runtime("claude", "remote", "logged_in"),
-              runtime("codex", "remote", "logged_out"),
+              runtime("antigravity", "remote", "logged_in"),
+              runtime("codex", "remote", "unknown"),
             ]),
           }),
         },
@@ -368,12 +608,23 @@ describe("an agent's runtime", () => {
     const expectedChecks = [
       "primary:codex:auth",
       "primary:codex:models",
+      "primary:antigravity:models",
       "remote:claude:models",
+      "remote:antigravity:models",
       "remote:codex:auth",
       "remote:codex:models",
     ].sort();
-    // No RPC from the UI was needed to start either catalog probe.
-    await until(() => checks.length >= expectedChecks.length);
+    const workers = () => r.client.section<AgentView[]>("agents", "list") ?? [];
+    // Workers arrive in the ordinary assignee list without a catalog RPC or agents.create call.
+    await until(() => workers().length === 2);
+    const [agy, codex] = workers();
+    expect(agy).toMatchObject({
+      runtime: "antigravity",
+      machineId: r.daemon.machineId,
+      model: null,
+    });
+    expect(codex).toMatchObject({ runtime: "codex", model: null });
+    expect(codex!.machineId).not.toBe(r.daemon.machineId);
     const { runtimes: primary } = (await r.client.call(
       "agents",
       "runtimes",
@@ -381,6 +632,13 @@ describe("an agent's runtime", () => {
     )) as { runtimes: AgentRuntimeInfo[] };
     expect(primary).toContainEqual(
       expect.objectContaining({ id: "codex", status: "available" }),
+    );
+    expect(primary).toContainEqual(
+      expect.objectContaining({
+        id: "antigravity",
+        status: "error",
+        models: [],
+      }),
     );
     const { runtimes: remote } = (await r.client.call("agents", "runtimes", {
       machineId: r.daemon.machineId,
@@ -392,11 +650,49 @@ describe("an agent's runtime", () => {
           status: "available",
           models: [expect.objectContaining({ id: "native-default" })],
         }),
-        expect.objectContaining({ id: "codex", status: "unauthenticated" }),
+        expect.objectContaining({ id: "codex", status: "error", models: [] }),
       ]),
     );
     // The existing query returns the same catalog without repeating its native work.
     expect(checks.sort()).toEqual(expectedChecks);
+
+    const project = await r.project();
+    const group = await r.group(project.id, [codex!.id]);
+    const { tasks } = (await r.client.call("tasks", "create", {
+      conversationId: group.id,
+      workspace: "local",
+      tasks: [
+        { title: "Use the discovered native worker", assignee: codex!.id },
+      ],
+    })) as { tasks: BoardTaskDetail[] };
+    await until(
+      () =>
+        r.host.product.board.detail(tasks[0]!.id)?.runs[0]?.status ===
+        "completed",
+    );
+
+    const existing = await r.agent("My Agy worker", {
+      runtime: "antigravity",
+      model: "antigravity:native-custom",
+    });
+    await r.client.call("agents", "delete", { agentId: codex!.id });
+    primaryAgyAvailable = true;
+    await Promise.all([
+      r.client.call("agents", "runtimes", { fresh: true }),
+      r.client.call("agents", "runtimes", { fresh: true }),
+      r.client.call("agents", "runtimes", {
+        machineId: r.daemon.machineId,
+        fresh: true,
+      }),
+    ]);
+    await until(() => workers().length === 2);
+    expect(workers()).toEqual([
+      expect.objectContaining({ id: agy!.id }),
+      expect.objectContaining({
+        id: existing.id,
+        model: "antigravity:native-custom",
+      }),
+    ]);
   });
 });
 
